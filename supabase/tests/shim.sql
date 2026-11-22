@@ -5,6 +5,7 @@
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
 end $$;
 
 create schema auth;
@@ -35,5 +36,9 @@ grant select, delete on storage.objects to authenticated;
 create publication supabase_realtime;
 
 -- Supabase grants table privileges to these roles by default; RLS does the gating.
-alter default privileges in schema public grant all on tables to anon, authenticated;
-grant usage on schema public to anon, authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+-- Supabase also grants new functions to these roles directly, not just through PUBLIC.
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+grant usage on schema public to anon, authenticated, service_role;
+grant usage on schema auth, storage to service_role;
+grant all on storage.objects to service_role;

@@ -20,6 +20,7 @@ export function LoginForm() {
     const password = String(f.get("password") ?? "");
     if (!email || !password) return setError("Enter your email and password.");
     if (mode === "up" && password.length < 8) return setError("Use a password of at least 8 characters.");
+    if (mode === "up" && f.get("age_ok") !== "on") return setError("Team accounts are for people 13 or older.");
     setBusy(true);
     const auth = supabaseBrowser().auth;
     if (mode === "in") {
@@ -38,7 +39,7 @@ export function LoginForm() {
     const { data, error: err } = await auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${window.location.origin}${next}` },
+      options: { emailRedirectTo: `${window.location.origin}${next}`, data: { age_13_plus: true } },
     });
     setBusy(false);
     if (err) return setError(err.message);
@@ -81,6 +82,11 @@ export function LoginForm() {
             required
           />
         </div>
+        {mode === "up" && (
+          <label className="follow" style={{ padding: 0 }}>
+            <input type="checkbox" name="age_ok" /> I’m 13 or older
+          </label>
+        )}
         <p className="err" role="alert">{error}</p>
         <button className="btn primary big wide" type="submit" disabled={busy}>
           {busy ? "One moment…" : mode === "in" ? "Sign in" : "Create account"}

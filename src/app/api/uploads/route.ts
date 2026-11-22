@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { looksLikeToken, tokenHash } from "@/lib/server/links";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { AUDIO_TYPES, MAX_FILES, SHEET_TYPES, maxBytesFor, normalizeType } from "@/lib/types";
 
 // Gives a performer one-time upload links for their music, after checking the
 // session code is real and open. Files land at music/<session_id>/<random>/<name>,
-// and check_in() only accepts paths inside that session's folder.
+// and check_in() only accepts paths inside that session's folder. A private
+// edit link (token) works instead of the code, so performers and parents can
+// replace music after checking in.
 
 type Requested = { name: string; type: string; size: number };
 
@@ -17,7 +20,7 @@ function safeName(name: string): string {
 }
 
 export async function POST(request: Request) {
-  let body: { code?: unknown; files?: unknown };
+  let body: { code?: unknown; token?: unknown; files?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -26,7 +29,8 @@ export async function POST(request: Request) {
 
   const code = typeof body.code === "string" ? body.code.trim().toLowerCase() : "";
   const files = Array.isArray(body.files) ? (body.files as Requested[]) : [];
-  if (!code || files.length === 0) {
+  const token = looksLikeToken(body.token) ? body.token : "";
+  if ((!code && !token) || files.length === 0) {
     return NextResponse.json({ error: "Send the check-in code and at least one file." }, { status: 400 });
   }
   // Music files plus one optional headshot.
@@ -47,13 +51,22 @@ export async function POST(request: Request) {
   }
 
   const admin = supabaseAdmin();
-  const { data: session } = await admin
-    .from("sessions")
-    .select("id, checkin_open")
-    .eq("checkin_code", code)
-    .maybeSingle();
-  if (!session) return NextResponse.json({ error: "That check-in link isn't valid." }, { status: 404 });
-  if (!session.checkin_open) return NextResponse.json({ error: "Check-in for this session is closed." }, { status: 403 });
+  let session: { id: string } | null = null;
+  if (token) {
+    const { data } = await admin
+      .from("checkin_tokens")
+      .select("kind, auditioners(session_id)")
+      .eq("token_hash", tokenHash(token))
+      .maybeSingle();
+    const sid = (data?.auditioners as unknown as { session_id: string } | null)?.session_id;
+    if (!data || data.kind !== "edit" || !sid) return NextResponse.json({ error: "That link isn't valid anymore." }, { status: 404 });
+    session = { id: sid };
+  } else {
+    const { data } = await admin.from("sessions").select("id, checkin_open").eq("checkin_code", code).maybeSingle();
+    if (!data) return NextResponse.json({ error: "That check-in link isn't valid." }, { status: 404 });
+    if (!data.checkin_open) return NextResponse.json({ error: "Check-in for this session is closed." }, { status: 403 });
+    session = { id: data.id };
+  }
 
   const uploads = [];
   for (const f of files) {

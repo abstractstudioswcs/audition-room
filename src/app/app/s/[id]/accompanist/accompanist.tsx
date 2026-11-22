@@ -8,6 +8,7 @@ import { ProductionFrame, sessionTabs } from "@/components/production-frame";
 import { countIn, playNote } from "@/lib/audio";
 import { midi } from "@/lib/music";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { sessionQueue } from "@/lib/queue";
 import { MUSIC_LABEL, missingMusic, type Auditioner, type Session } from "@/lib/types";
 import { useProduction, useSessionProduction, type ProductionData } from "@/lib/use-production";
 
@@ -35,12 +36,7 @@ function Room({ d, session, refresh }: { d: ProductionData; session: Session; re
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null); // previewing someone who isn't singing yet
-  const mine = d.auditioners.filter((a) => a.session_id === session.id);
-  const currentRaw = mine.find((a) => a.id === session.current_auditioner_id);
-  const current = currentRaw && currentRaw.status !== "done" ? currentRaw : null;
-  const waiting = mine.filter((a) => a.status !== "done" && a.id !== current?.id);
-  const finished = mine.filter((a) => a.status === "done");
-  const next = waiting[0];
+  const { mine, current, waiting, finished, next, parentPending } = sessionQueue(d.auditioners, session);
   const previewed = viewing && viewing !== current?.id ? mine.find((a) => a.id === viewing) ?? null : null;
 
   async function run(steps: Array<() => PromiseLike<{ error: unknown }>>) {
@@ -102,6 +98,22 @@ function Room({ d, session, refresh }: { d: ProductionData; session: Session; re
             </button>
           );
         })}
+        {parentPending.length > 0 && (
+          <details style={{ marginTop: 8 }}>
+            <summary style={{ cursor: "pointer", color: "var(--side-muted)", minHeight: 44, display: "flex", alignItems: "center" }}>
+              Waiting for a parent ({parentPending.length})
+            </summary>
+            <p style={{ color: "var(--side-muted)", fontSize: 14, margin: "0 0 6px" }}>
+              Under 13. They join the line when a parent finishes their check-in.
+            </p>
+            {parentPending.map((a) => (
+              <div key={a.id} className="qi" style={{ opacity: 0.7, cursor: "default" }}>
+                <span className="who">{a.slot} · {a.name}</span>
+                <span className="what">Waiting for parent</span>
+              </div>
+            ))}
+          </details>
+        )}
         {finished.length > 0 && (
           <details style={{ marginTop: 8 }}>
             <summary style={{ cursor: "pointer", color: "var(--side-muted)", minHeight: 44, display: "flex", alignItems: "center" }}>

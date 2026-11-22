@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { Headshot } from "@/components/headshot";
+import { AGE_LABEL, ContactInfo } from "@/components/scoring-desk";
 import { ProductionFrame, sessionTabs } from "@/components/production-frame";
 import { conflictSummary } from "@/lib/conflicts";
-import { MUSIC_LABEL, missingMusic, type Auditioner, type Session } from "@/lib/types";
+import { MUSIC_LABEL, missingMusic, waitingForParent, type Auditioner, type Session } from "@/lib/types";
 import { useProduction, useSessionProduction, type ProductionData } from "@/lib/use-production";
 
 export function Overview() {
@@ -40,7 +41,8 @@ function Board({ d, session }: { d: ProductionData; session: Session }) {
 
   const counts = [
     ["Checked in", list.length],
-    ["Waiting", list.filter((a) => a.status === "waiting").length],
+    ["Waiting", list.filter((a) => a.status === "waiting" && !waitingForParent(a)).length],
+    ["Waiting for a parent", list.filter(waitingForParent).length],
     ["Sang", list.filter((a) => a.status === "done").length],
     ["Missing music", list.filter((a) => a.status !== "done" && missingMusic(a)).length],
     ["Vocal notes", list.filter((a) => sc(a)?.rating || sc(a)?.low_note).length],
@@ -85,10 +87,10 @@ function Board({ d, session }: { d: ProductionData; session: Session }) {
         </div>
       ) : (
         <div className="panel" style={{ padding: 0, overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 960 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1160 }}>
             <thead>
               <tr style={{ textAlign: "left" }}>
-                {["Singer", "Music", "In the room", "Vocal", "Acting", "Casting", "Conflicts"].map((h) => (
+                {["Singer", "Music", "In the room", "Vocal", "Acting", "Casting", "Conflicts", "Contact"].map((h) => (
                   <th key={h} scope="col" className="label" style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)", fontWeight: 500 }}>{h}</th>
                 ))}
               </tr>
@@ -107,17 +109,18 @@ function Board({ d, session }: { d: ProductionData; session: Session }) {
                           <strong>{a.slot} · {a.name}</strong>
                           <br />
                           <span className="hint">
-                            {a.song}
+                            {waitingForParent(a) ? "Waiting for a parent to finish check-in" : a.song}
+                            {a.age_band !== "adult" ? ` · ${AGE_LABEL[a.age_band]}` : ""}
                             {everySession && d.sessions.length > 1 ? ` · ${d.sessions.find((x) => x.id === a.session_id)?.name}` : ""}
                           </span>
                         </span>
                       </span>
                     </td>
                     <td style={{ padding: "10px 14px" }}>
-                      {missingMusic(a) ? <span className="fit-partial" style={{ fontWeight: 600 }}>Missing</span> : <span>{MUSIC_LABEL[a.music_type]}</span>}
+                      {waitingForParent(a) ? <span className="hint">Not yet</span> : missingMusic(a) ? <span className="fit-partial" style={{ fontWeight: 600 }}>Missing</span> : <span>{MUSIC_LABEL[a.music_type]}</span>}
                     </td>
                     <td style={{ padding: "10px 14px" }}>
-                      {singing ? <span className="fit-full" style={{ fontWeight: 600 }}>Singing now</span> : a.status === "done" ? "Sang" : "Waiting"}
+                      {singing ? <span className="fit-full" style={{ fontWeight: 600 }}>Singing now</span> : a.status === "done" ? "Sang" : waitingForParent(a) ? <span className="fit-partial" style={{ fontWeight: 600 }}>Waiting for parent</span> : "Waiting"}
                     </td>
                     <td style={{ padding: "10px 14px" }}>
                       {s?.rating || s?.low_note ? (
@@ -155,6 +158,9 @@ function Board({ d, session }: { d: ProductionData; session: Session }) {
                       <Link href={`/app/p/${d.production.id}/schedule`} style={{ color: "inherit" }}>
                         {conflictSummary(a)}
                       </Link>
+                    </td>
+                    <td style={{ padding: "10px 14px", fontSize: 14, maxWidth: 240 }}>
+                      <ContactInfo a={a} />
                     </td>
                   </tr>
                 );

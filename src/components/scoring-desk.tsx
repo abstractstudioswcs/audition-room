@@ -136,8 +136,48 @@ export function SingerHeader({ a, d }: { a: Auditioner; d: ProductionData }) {
         </p>
         <h2 style={{ fontSize: 34 }}>{a.name}</h2>
         {wanted.length > 0 && <p className="hint" style={{ marginTop: 4 }}>Would like to be considered for {wanted.join(", ")}</p>}
+        {a.age_band !== "adult" && <p className="hint" style={{ marginTop: 2 }}>{AGE_LABEL[a.age_band]}</p>}
+        <Answers a={a} d={d} />
       </div>
     </div>
+  );
+}
+
+export const AGE_LABEL = { adult: "18 or older", teen: "13 to 17", child: "Under 13" } as const;
+
+/** Answers to the production's own check-in questions. */
+export function Answers({ a, d }: { a: Auditioner; d: ProductionData }) {
+  const qs = (d.production.questions ?? []).filter((q) => (a.answers?.[q.id] ?? "") !== "");
+  if (!qs.length) return null;
+  return (
+    <dl className="answers">
+      {qs.map((q) => (
+        <div key={q.id}>
+          <dt>{q.label}</dt>
+          <dd>{q.type === "yesno" ? (a.answers[q.id] === "yes" ? "Yes" : "No") : a.answers[q.id]}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Email, phone and parent details, with what the performer agreed to. */
+export function ContactInfo({ a }: { a: Auditioner }) {
+  const own = [a.email, a.phone].filter(Boolean);
+  const guardian = [a.guardian_email, a.guardian_phone].filter(Boolean);
+  return (
+    <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {own.map((x) => <span key={x} style={{ overflowWrap: "anywhere" }}>{x}</span>)}
+      {a.guardian_name || guardian.length ? (
+        <span className="hint" style={{ overflowWrap: "anywhere" }}>
+          {a.age_band === "child" ? "Parent" : "Parent or guardian"}: {[a.guardian_name, ...guardian].filter(Boolean).join(", ")}
+        </span>
+      ) : null}
+      {!own.length && !a.guardian_name && !guardian.length && <span className="hint">None given</span>}
+      <span className="hint">
+        {[a.consent_contact ? "OK to contact" : "Didn’t opt in to contact", a.consent_keep ? "keep on file" : ""].filter(Boolean).join(" · ")}
+      </span>
+    </span>
   );
 }
 

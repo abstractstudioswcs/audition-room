@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { ProductionFrame, productionTabs } from "@/components/production-frame";
 import { isNoteOrEmpty, VOICES } from "@/lib/music";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import type { Character, Session } from "@/lib/types";
+import type { Character, Question, QuestionType, Session } from "@/lib/types";
 import { useProduction, type ProductionData } from "@/lib/use-production";
 
 export function Setup() {
@@ -20,6 +20,7 @@ export function Setup() {
           <TitlePanel d={d} onSaved={refresh} />
           <SessionsPanel d={d} onSaved={refresh} />
           <CharactersPanel d={d} onSaved={refresh} />
+          <QuestionsPanel d={d} onSaved={refresh} />
           <RehearsalPanel d={d} onSaved={refresh} />
         </div>
       )}
@@ -56,6 +57,115 @@ function TitlePanel({ d, onSaved }: { d: ProductionData; onSaved: () => void }) 
         <button className="btn" type="submit" disabled={!dirty} style={{ alignSelf: "flex-end" }}>Rename</button>
         <span className="saved" role="status">{msg}</span>
       </form>
+    </section>
+  );
+}
+
+/* ---------- check-in form: custom questions and parent email ---------- */
+
+type QRow = { id: string; label: string; type: QuestionType; options: string; required: boolean };
+const toQRow = (q: Question): QRow => ({ id: q.id, label: q.label, type: q.type, options: q.options.join(", "), required: q.required });
+const blankQ = (): QRow => ({ id: crypto.randomUUID().slice(0, 8), label: "", type: "text", options: "", required: false });
+const Q_TYPES: [QuestionType, string][] = [["text", "Short answer"], ["yesno", "Yes or no"], ["choice", "Pick one"]];
+
+function QuestionsPanel({ d, onSaved }: { d: ProductionData; onSaved: () => void }) {
+  const saved = d.production.questions ?? [];
+  const [rows, setRows] = useState<QRow[] | null>(null);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  const [email, setEmail] = useState<boolean | null>(null);
+  const shown = rows ?? saved.map(toQRow);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/email-status").then((r) => r.json()).then((b) => alive && setEmail(Boolean(b.configured))).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const edit = (id: string, patch: Partial<QRow>) => {
+    setRows(shown.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    setMsg("");
+  };
+
+  async function save() {
+    setError("");
+    const keep = shown.filter((r) => r.label.trim());
+    const questions: Question[] = keep.map((r) => ({
+      id: r.id,
+      label: r.label.trim().slice(0, 200),
+      type: r.type,
+      options: r.type === "choice" ? r.options.split(",").map((o) => o.trim()).filter(Boolean).slice(0, 12) : [],
+      required: r.required,
+    }));
+    const noOptions = questions.find((q) => q.type === "choice" && q.options.length < 2);
+    if (noOptions) return setError(`Give “${noOptions.label}” at least two choices, separated by commas.`);
+    setMsg("Saving…");
+    const { error: err } = await supabaseBrowser().from("productions").update({ questions }).eq("id", d.production.id);
+    if (err) {
+      setMsg("");
+      return setError("Questions didn’t save. Try again.");
+    }
+    setRows(null);
+    setMsg("Saved");
+    onSaved();
+  }
+
+  return (
+    <section className="panel">
+      <h2 style={{ fontSize: 22 }}>Check-in form</h2>
+      <p className="hint">
+        Every performer gives their song, music, characters, conflicts and contact details. Add any extra questions here, like
+        “Will you accept any role?” or “Dance experience”.
+      </p>
+      {email === false && (
+        <div className="banner" style={{ margin: 0 }}>
+          <strong>Parent emails aren’t set up yet.</strong> Performers under 13 will see a QR code for their parent or guardian to scan
+          on the spot instead of getting an email. To send emails, add RESEND_API_KEY and EMAIL_FROM in Vercel.
+        </div>
+      )}
+      <div className="stack" style={{ gap: 10 }}>
+        {shown.length === 0 && <p className="lede">No extra questions.</p>}
+        {shown.map((r) => (
+          <div className="qrow" key={r.id}>
+            <div className="field f-q">
+              <label htmlFor={`q-${r.id}`}>Question</label>
+              <input id={`q-${r.id}`} value={r.label} maxLength={200} onChange={(e) => edit(r.id, { label: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor={`qt-${r.id}`}>Answer</label>
+              <select id={`qt-${r.id}`} value={r.type} onChange={(e) => edit(r.id, { type: e.target.value as QuestionType })}>
+                {Q_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            <label className="follow" style={{ padding: 0, alignSelf: "end" }}>
+              <input type="checkbox" checked={r.required} onChange={(e) => edit(r.id, { required: e.target.checked })} /> Required
+            </label>
+            <button className="iconbtn" type="button" aria-label={`Remove ${r.label || "question"}`} style={{ alignSelf: "end" }}
+              onClick={() => { setRows(shown.filter((x) => x.id !== r.id)); setMsg(""); }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            {r.type === "choice" && (
+              <div className="field f-opts">
+                <label htmlFor={`qo-${r.id}`}>Choices, separated by commas</label>
+                <input id={`qo-${r.id}`} value={r.options} maxLength={400} placeholder="Small, Medium, Large"
+                  onChange={(e) => edit(r.id, { options: e.target.value })} />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <button className="btn self-start" type="button" onClick={() => setRows([...shown, blankQ()])} disabled={shown.length >= 20}>
+        Add a question
+      </button>
+      <p className="err" role="alert">{error}</p>
+      <div className="inline">
+        <button className="btn primary big" type="button" onClick={save} disabled={rows === null}>Save questions</button>
+        <span className="saved" role="status">{rows !== null && !msg ? "Unsaved changes" : msg}</span>
+      </div>
     </section>
   );
 }
@@ -261,6 +371,8 @@ function SessionRow({ s, count, d, onSaved }: { s: Session; count: number; d: Pr
           if (qr) return setQr(null);
           setQr(await QRCode.toDataURL(link, { margin: 1, width: 440 }));
         }}>{qr ? "Hide QR code" : "Show QR code"}</button>
+        <Link className="btn" href={`/app/s/${s.id}/poster`}>Print poster</Link>
+        <Link className="btn" href={`/app/s/${s.id}/screen`}>Hallway screen</Link>
       </div>
       <p className="hint">
         Check-in link: <a href={link} target="_blank" rel="noopener">{link || `/c/${s.checkin_code}`}</a> · code{" "}

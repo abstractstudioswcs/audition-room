@@ -60,6 +60,14 @@ export function SessionHub() {
                   <strong>Check-in kiosk</strong>
                   <span>Hand this device to performers at the door. Each one checks in, then taps “Check in the next person”.</span>
                 </a>
+                <Link className="who-opt" href={`${s}/screen`} onClick={() => rememberRole("screen")}>
+                  <strong>Hallway screen</strong>
+                  <span>Now singing, next and on deck by number, for a TV or tablet outside the room. Updates live.</span>
+                </Link>
+                <Link className="who-opt" href={`${s}/poster`}>
+                  <strong>Print the check-in poster</strong>
+                  <span>A sign with the QR code and check-in steps for the door and sign-in table.</span>
+                </Link>
                 <p className="who-group">Audition team</p>
                 {options.map((o) => (
                   <Link key={o.role} className="who-opt" href={o.href} onClick={() => rememberRole(o.role)}

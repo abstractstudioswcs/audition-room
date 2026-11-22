@@ -17,10 +17,13 @@ begin
   begin execute stmt; exception when others then raise notice 'ok - % (%)', what, sqlerrm; return; end;
   raise exception 'FAIL: expected an error: %', what;
 end $$;
-grant execute on all functions in schema pg_temp to anon, authenticated;
+create function pg_temp.slot(code text, entry jsonb) returns integer language sql as $$
+  select (check_in(code, entry) ->> 'slot')::integer
+$$;
+grant execute on all functions in schema pg_temp to anon, authenticated, service_role;
 
 create temp table ids (k text primary key, v text);
-grant all on ids to anon, authenticated;
+grant all on ids to anon, authenticated, service_role;
 
 -- Owner A sets up a theatre, production, characters and a session.
 set role authenticated;
@@ -44,23 +47,23 @@ reset role; set role anon; set request.jwt.claim.sub = '';
 select pg_temp.ok((checkin_info((select v from ids where k = 'code')) ->> 'production') = 'Spring Musical', 'performer sees show title');
 select pg_temp.ok(jsonb_array_length(checkin_info((select v from ids where k = 'code')) -> 'characters') = 2, 'performer sees character names');
 select pg_temp.ok(checkin_info('not-a-code') is null, 'bad code shows nothing');
-select pg_temp.ok(check_in((select v from ids where k = 'code'), jsonb_build_object(
+select pg_temp.ok(pg_temp.slot((select v from ids where k = 'code'), jsonb_build_object(
   'name', 'Maya', 'song', 'Corner of the Sky', 'music_type', 'sheet',
   'files', jsonb_build_array(jsonb_build_object('path', (select v from ids where k = 'session') || '/x1/cut.pdf', 'name', 'cut.pdf', 'type', 'application/pdf')),
   'first_note', 'Bb3', 'tempo', '112',
   'character_ids', jsonb_build_array((select v from ids where k = 'andy'), '11111111-1111-1111-1111-111111111111')
 )) = 1, 'first check-in gets number 1');
-select pg_temp.ok(check_in((select v from ids where k = 'code'), '{"name":"Devon","song":"Santa Fe","music_type":"link","track_link":"https://example.com/t"}') = 2, 'second check-in gets number 2');
+select pg_temp.ok(pg_temp.slot((select v from ids where k = 'code'), '{"name":"Devon","song":"Santa Fe","music_type":"link","track_link":"https://example.com/t"}') = 2, 'second check-in gets number 2');
 select pg_temp.fails($$select check_in((select v from ids where k = 'code'), '{"name":"X","song":"Y","music_type":"sheet","files":[{"path":"someone-else/f.pdf"}]}')$$, 'upload from another session is rejected');
 select pg_temp.fails($$select check_in((select v from ids where k = 'code'), '{"name":"  maya ","song":"Again","music_type":"phone"}')$$, 'same name cannot check in twice');
 select pg_temp.fails($$select check_in((select v from ids where k = 'code'), '{"name":"Z","song":"Y","music_type":"phone","headshot_path":"elsewhere/me.jpg"}')$$, 'headshot from another session is rejected');
-select pg_temp.ok(check_in((select v from ids where k = 'code'), jsonb_build_object('name', 'Priya   Nair', 'song', 'Astonishing', 'music_type', 'phone',
+select pg_temp.ok(pg_temp.slot((select v from ids where k = 'code'), jsonb_build_object('name', 'Priya   Nair', 'song', 'Astonishing', 'music_type', 'phone',
   'headshot_path', (select v from ids where k = 'session') || '/h1/me.jpg')) = 3, 'check-in with headshot gets the next number');
 select pg_temp.fails($$select check_in((select v from ids where k = 'code'), '{"name":"PRIYA NAIR","song":"Y","music_type":"phone"}')$$, 'name match ignores case and spacing');
-select pg_temp.ok(check_in((select v from ids where k = 'code'), '{"name":"Sam Ellis","song":"Santa Fe","music_type":"phone","tempo":"fast","first_note":"not sure",
+select pg_temp.ok(pg_temp.slot((select v from ids where k = 'code'), '{"name":"Sam Ellis","song":"Santa Fe","music_type":"phone","tempo":"fast","first_note":"not sure",
   "conflicts":[{"date":"2026-11-03","start":"18:00","end":"21:00","note":"Work"},{"date":"2026-11-07"},{"date":"tomorrow"},{"date":"2026-02-30"},{"date":"2026-11-10","start":"25:00","note":"x"}],
   "conflict_notes":"Out of town Thanksgiving week"}') = 4, 'messy tempo, note and conflicts never block a check-in');
-select pg_temp.ok(check_in((select v from ids where k = 'code'), '{"name":"Lena Ortiz","song":"Defying Gravity","music_type":"phone","no_conflicts":true}') = 5, 'performer can say they have no conflicts');
+select pg_temp.ok(pg_temp.slot((select v from ids where k = 'code'), '{"name":"Lena Ortiz","song":"Defying Gravity","music_type":"phone","no_conflicts":true}') = 5, 'performer can say they have no conflicts');
 select pg_temp.ok((checkin_info((select v from ids where k = 'code')) ? 'rehearsal_info'), 'performer sees the rehearsal schedule field');
 select pg_temp.fails($$select check_in('not-a-code', '{"name":"X","song":"Y","music_type":"phone"}')$$, 'bad code cannot check in');
 select pg_temp.ok((select count(*) from auditioners) = 0, 'performer cannot read the auditioner list');
@@ -147,5 +150,86 @@ select pg_temp.ok((select count(*) from castings) = 1, 'owner can place a singer
 update castings set status = 'callback';
 select pg_temp.ok((select status from castings) = 'callback', 'a singer can be marked for callback');
 select pg_temp.fails($$update castings set status = 'maybe'$$, 'unknown casting status is refused');
+
+-- ---------- ages, private links, contact, custom questions ----------
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into sessions (production_id, name) select v::uuid, 'Sunday' from ids where k = 'production';
+insert into ids select 'code2', checkin_code from sessions where name = 'Sunday';
+update productions set questions = '[{"id":"q1","label":"Will you accept any role?","type":"yesno"},
+  {"id":"q2","label":"Shirt size","type":"choice","options":["S","M","L"]},{"id":"q3","label":"Dance experience","type":"text"}]';
+select pg_temp.fails($$update productions set questions = '{"a":1}'$$, 'questions must be a list');
+
+reset role; set role anon; set request.jwt.claim.sub = '';
+select pg_temp.ok(jsonb_array_length(checkin_info((select v from ids where k = 'code2')) -> 'questions') = 3, 'performer sees custom questions');
+insert into ids select 'adult', check_in((select v from ids where k = 'code2'), '{"age_band":"adult","name":"Jordan","song":"Being Alive",
+  "music_type":"phone","email":" Jordan@Example.com ","consent_contact":true,
+  "answers":{"q1":"yes","q2":"XL","q3":"Tap, 4 years","zz":"junk"}}') ->> 'token';
+select pg_temp.ok(length((select v from ids where k = 'adult')) = 64, 'performer gets a private link');
+select pg_temp.ok((my_checkin((select v from ids where k = 'adult')) ->> 'slot')::int = 1, 'private link shows their number');
+select pg_temp.ok((my_checkin((select v from ids where k = 'adult')) ->> 'can_edit')::boolean, 'edit link can change the check-in');
+select pg_temp.ok(my_checkin((select v from ids where k = 'adult')) -> 'entry' -> 'answers' = '{"q1":"yes","q3":"Tap, 4 years"}',
+  'answers kept only for real questions and allowed choices');
+select pg_temp.ok(my_checkin((select v from ids where k = 'adult')) -> 'entry' ->> 'email' = 'jordan@example.com', 'email is tidied');
+select pg_temp.ok(my_checkin('not-a-token') is null, 'made-up link shows nothing');
+select pg_temp.fails($$select check_in((select v from ids where k = 'code2'), '{"age_band":"adult","name":"Bad","song":"Y","music_type":"phone","email":"nope"}')$$,
+  'bad email is refused');
+select pg_temp.fails($$select check_in((select v from ids where k = 'code2'), '{"age_band":"teen","name":"Teen","song":"Y","music_type":"phone"}')$$,
+  '13 to 17 needs a parent or guardian');
+insert into ids select 'teen', check_in((select v from ids where k = 'code2'), '{"age_band":"teen","name":"Teen","song":"Y","music_type":"phone",
+  "guardian_name":"Pat","guardian_phone":"706-555-0100"}') ->> 'token';
+select pg_temp.fails($$select check_in((select v from ids where k = 'code2'), '{"age_band":"child","name":"Kid","song":"Y","music_type":"phone"}')$$,
+  'under 13 cannot use the regular check-in');
+select pg_temp.fails($$select start_child_checkin((select v from ids where k = 'code2'), 'Kid', 'p@example.com')$$,
+  'performers cannot start an under-13 check-in without the server');
+select pg_temp.fails($$select update_my_checkin((select v from ids where k = 'adult'), '{}')$$, 'performers change check-ins only through the server');
+select pg_temp.fails($$select remove_my_checkin((select v from ids where k = 'adult'))$$, 'performers remove check-ins only through the server');
+select pg_temp.fails($$select apply_checkin_entry(gen_random_uuid(), '{}')$$, 'internal check-in function is private');
+select pg_temp.fails($$select issue_token(gen_random_uuid(), 'edit')$$, 'performers cannot mint links');
+select pg_temp.fails($$select count(*) from checkin_tokens$$, 'performers cannot read links');
+
+-- The server starts an under-13 check-in and emails the parent.
+reset role; set role service_role;
+insert into ids select 'child', start_child_checkin((select v from ids where k = 'code2'), ' Ava ', 'Parent@Example.com')::text;
+select pg_temp.ok(((select v from ids where k = 'child')::jsonb ->> 'slot')::int = 3, 'child gets the next number');
+select pg_temp.fails($$select start_child_checkin((select v from ids where k = 'code2'), 'Ben', 'not-an-email')$$, 'parent email must look real');
+select pg_temp.fails($$select start_child_checkin((select v from ids where k = 'code2'), 'ava', 'p@example.com')$$, 'child cannot check in twice');
+insert into ids select 'child_status', (v::jsonb ->> 'status_token') from ids where k = 'child';
+insert into ids select 'child_parent', (v::jsonb ->> 'parent_token') from ids where k = 'child';
+
+reset role; set role anon;
+select pg_temp.ok(my_checkin((select v from ids where k = 'child_status')) ->> 'parent_status' = 'waiting', 'child device shows waiting for parent');
+select pg_temp.ok(not (my_checkin((select v from ids where k = 'child_status')) ->> 'can_edit')::boolean
+  and my_checkin((select v from ids where k = 'child_status')) -> 'entry' = 'null', 'child device link cannot see or change details');
+insert into ids select 'riley', check_in((select v from ids where k = 'code2'), '{"name":"Riley","song":"Y","music_type":"phone"}') ->> 'token';
+select pg_temp.ok((my_checkin((select v from ids where k = 'riley')) ->> 'ahead')::int = 2, 'queue position skips a child still waiting for a parent');
+
+reset role; set role service_role;
+select pg_temp.fails($$select update_my_checkin((select v from ids where k = 'child_status'), '{"song":"Y","music_type":"phone"}')$$,
+  'status link cannot change a check-in');
+select pg_temp.fails($$select update_my_checkin((select v from ids where k = 'child_parent'), '{"song":"Tomorrow","music_type":"phone"}')$$,
+  'parent must give their name');
+select pg_temp.ok((update_my_checkin((select v from ids where k = 'child_parent'), '{"song":"Tomorrow","music_type":"phone",
+  "guardian_name":"Kim","guardian_email":"parent@example.com","email":"kid@example.com","phone":"555"}') ->> 'first_confirm')::boolean,
+  'parent finishes the check-in');
+select pg_temp.ok(not (update_my_checkin((select v from ids where k = 'child_parent'), '{"song":"Tomorrow","music_type":"phone",
+  "guardian_name":"Kim","guardian_email":"parent@example.com"}') ->> 'first_confirm')::boolean, 'later edits are not a first confirmation');
+reset role;
+select pg_temp.ok((select email = '' and phone = '' and parent_status = 'confirmed' and keep_until between now() + interval '89 days' and now() + interval '91 days'
+  from auditioners where name = 'Ava'), 'only parent contact is kept for a child, with a 90-day limit');
+set role anon;
+select pg_temp.ok((my_checkin((select v from ids where k = 'riley')) ->> 'ahead')::int = 3, 'child joins the queue once the parent finishes');
+
+reset role; set role service_role;
+select pg_temp.fails($$select update_my_checkin((select v from ids where k = 'adult'), '{"song":"Y","music_type":"sheet","files":[{"path":"elsewhere/x.pdf"}]}')$$,
+  'edit cannot point at another session''s files');
+select pg_temp.ok(jsonb_typeof(remove_my_checkin((select v from ids where k = 'teen'))) = 'array', 'performer can remove their check-in');
+reset role; set role anon;
+select pg_temp.ok(my_checkin((select v from ids where k = 'teen')) is null, 'removed check-in link stops working');
+
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.ok((select email from auditioners where name = 'Jordan') = 'jordan@example.com', 'team sees contact details');
+select pg_temp.fails($$select count(*) from checkin_tokens$$, 'team cannot read private links');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.ok((select count(*) from auditioners where name = 'Jordan') = 0, 'other theatre sees no contact details');
 
 \echo 'all schema tests passed'

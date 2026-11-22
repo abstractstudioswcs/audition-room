@@ -1,6 +1,17 @@
 export type Theatre = { id: string; name: string; team_code: string; created_by: string };
 export type Member = { theatre_id: string; user_id: string; role: "owner" | "staff" };
-export type Production = { id: string; theatre_id: string; title: string; rehearsal_info: string; created_at: string };
+export type Production = {
+  id: string;
+  theatre_id: string;
+  title: string;
+  rehearsal_info: string;
+  questions: Question[];
+  created_at: string;
+};
+
+/** A question the team adds to the check-in form. */
+export type QuestionType = "text" | "yesno" | "choice";
+export type Question = { id: string; label: string; type: QuestionType; options: string[]; required: boolean };
 
 export type Character = {
   id: string;
@@ -25,6 +36,8 @@ export type Session = {
 
 export type MusicFile = { path: string; name: string; type: string };
 export type MusicType = "sheet" | "track" | "link" | "phone";
+/** 18 or older, 13 to 17, or under 13 (a parent finishes check-in). */
+export type AgeBand = "adult" | "teen" | "child";
 
 export type Auditioner = {
   id: string;
@@ -33,7 +46,7 @@ export type Auditioner = {
   name: string;
   song: string;
   show: string;
-  music_type: MusicType;
+  music_type: MusicType | "pending";
   files: MusicFile[];
   track_link: string;
   cut_start: string;
@@ -48,8 +61,21 @@ export type Auditioner = {
   conflicts: Conflict[];
   conflict_notes: string;
   no_conflicts: boolean;
+  age_band: AgeBand;
+  email: string;
+  phone: string;
+  guardian_name: string;
+  guardian_email: string;
+  guardian_phone: string;
+  consent_keep: boolean;
+  consent_contact: boolean;
+  parent_status: "none" | "waiting" | "confirmed";
+  answers: Record<string, string>;
   created_at: string;
 };
+
+/** An under-13 whose parent hasn't finished check-in yet. Not in the queue. */
+export const waitingForParent = (a: Pick<Auditioner, "parent_status">) => a.parent_status === "waiting";
 
 export type EventKind = "rehearsal" | "tech" | "performance" | "other";
 
@@ -92,22 +118,41 @@ export type Casting = {
 
 export type CheckinInfo = {
   session_id: string;
+  session?: string;
+  code?: string;
   open: boolean;
   production: string;
   theatre: string;
   rehearsal_info: string;
   characters: { id: string; name: string }[];
   events?: RehearsalEvent[];
+  questions?: Question[];
 };
 
-export const MUSIC_LABEL: Record<MusicType, string> = {
+/** What a performer's private link shows. */
+export type MyCheckin = {
+  can_edit: boolean;
+  slot: number;
+  name: string;
+  age_band: AgeBand;
+  status: "waiting" | "singing" | "done";
+  parent_status: Auditioner["parent_status"];
+  now_slot: number | null;
+  ahead: number;
+  info: CheckinInfo;
+  entry: Auditioner | null;
+};
+
+export const MUSIC_LABEL: Record<MusicType | "pending", string> = {
+  pending: "waiting for parent",
   sheet: "sheet music",
   track: "backing track",
   link: "track link",
   phone: "track on phone",
 };
 
-export function missingMusic(a: Auditioner): boolean {
+export function missingMusic(a: Pick<Auditioner, "music_type" | "files" | "track_link">): boolean {
+  if (a.music_type === "pending") return false;
   if (a.music_type === "sheet" || a.music_type === "track") return a.files.length === 0;
   if (a.music_type === "link") return !a.track_link;
   return false;
