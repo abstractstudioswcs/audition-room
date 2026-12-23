@@ -45,7 +45,7 @@ export function SessionHub() {
           { role: "overview", href: `${s}/overview`, title: "Stage manager", body: "See every singer’s progress: check-in, the room, vocal, acting and casting." },
           { role: "accompanist", href: `${s}/accompanist`, title: "Accompanist", body: "See who’s next and preview their music, key, tempo and cut." },
           { role: "music-director", href: `${s}/music-director`, title: "Music director", body: "Log range and vocal notes, and see who fits which character." },
-          { role: "acting", href: `${s}/acting`, title: "Director: acting", body: "Rate the read, take notes and place singers on characters." },
+          { role: "acting", href: `${s}/acting`, title: "Director: acting", body: "Rate the read, take notes and place performers on characters." },
           { role: "director", href: `/app/p/${d.production.id}/cast`, title: "Director: casting", body: "Compare everyone on each character and mark who’s cast." },
           { role: "setup", href: `/app/p/${d.production.id}`, title: "Setting up the show", body: "Characters, ranges, sessions and check-in links." },
         ];
