@@ -80,7 +80,26 @@ function Detail({ a, d, onDirty, refresh }: { a: Auditioner; d: ProductionData; 
   return (
     <div className="stack">
       <SingerHeader a={a} d={d} />
-      <div className="mdgrid">
+      <div className="mdgrid acting-grid">
+        <section className="panel" style={{ minWidth: 0 }}>
+          <h3 style={{ fontSize: 24 }}>Acting notes</h3>
+          <div className="field">
+            <span className="label" id="ac-rlabel">Acting rating</span>
+            <div className="rating" role="group" aria-labelledby="ac-rlabel">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} type="button" aria-pressed={rating === n}
+                  onClick={() => { setRating(rating === n ? null : n); changed(); }}>{n}</button>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="ac-notes">Notes</label>
+            <textarea id="ac-notes" rows={14} value={notes} placeholder="Read of the sides, choices, presence, chemistry, movement"
+              onChange={(e) => { setNotes(e.target.value); changed(); }} />
+          </div>
+          <button className="btn primary big self-start" onClick={save}>Save acting notes</button>
+          <span className="saved" role="status">{msg}</span>
+        </section>
         <div className="stack" style={{ minWidth: 0 }}>
           <section className="panel">
             <h3 style={{ fontSize: 20 }}>From the music director</h3>
@@ -131,25 +150,6 @@ function Detail({ a, d, onDirty, refresh }: { a: Auditioner; d: ProductionData; 
             )}
           </section>
         </div>
-        <section className="panel">
-          <h3 style={{ fontSize: 20 }}>Acting notes</h3>
-          <div className="field">
-            <span className="label" id="ac-rlabel">Acting rating</span>
-            <div className="rating" role="group" aria-labelledby="ac-rlabel">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" aria-pressed={rating === n}
-                  onClick={() => { setRating(rating === n ? null : n); changed(); }}>{n}</button>
-              ))}
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="ac-notes">Notes</label>
-            <textarea id="ac-notes" rows={8} value={notes} placeholder="Read of the sides, choices, presence, chemistry, movement"
-              onChange={(e) => { setNotes(e.target.value); changed(); }} />
-          </div>
-          <button className="btn primary big wide" onClick={save}>Save acting notes</button>
-          <span className="saved" role="status">{msg}</span>
-        </section>
       </div>
     </div>
   );
