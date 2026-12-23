@@ -430,3 +430,135 @@ a.who-opt:hover { transform: translateY(-1px); }
 .answers dt { color: var(--muted); }
 .answers dt::after { content: ":"; }
 .answers dd { margin: 0; font-weight: 500; }
+
+/* =====================================================================
+   Liquid glass: vivid color behind, translucent glass in front.
+   Glass = heavy blur + saturation, a bright rim, a top specular highlight.
+   ===================================================================== */
+:root {
+  --bg: #EEF0FB;
+  --wash: radial-gradient(38vw 38vw at 8% 6%, #B9A8FF 0%, transparent 62%),
+          radial-gradient(34vw 34vw at 96% 10%, #FFB4A1 0%, transparent 62%),
+          radial-gradient(42vw 42vw at 70% 92%, #93D9FF 0%, transparent 64%),
+          radial-gradient(30vw 30vw at 18% 88%, #A6F0D8 0%, transparent 62%);
+  --glass: rgba(255, 255, 255, .52);
+  --glass-strong: rgba(255, 255, 255, .72);
+  --glass-rim: rgba(255, 255, 255, .85);
+  --glass-shade: rgba(255, 255, 255, .18);
+  --glass-blur: blur(26px) saturate(1.9);
+  --glass-shadow: 0 1px 1px rgba(30, 20, 80, .04), 0 18px 44px -14px rgba(40, 30, 110, .28);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .25), inset 0 0 0 1px rgba(255, 255, 255, .35);
+  --surface: var(--glass);
+  --solid: rgba(255, 255, 255, .78);
+  --line: rgba(120, 110, 170, .22);
+  --soft: rgba(255, 255, 255, .38);
+  --accent: #1C1B22;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0C0B14;
+    --wash: radial-gradient(38vw 38vw at 8% 6%, rgba(122, 92, 255, .55) 0%, transparent 62%),
+            radial-gradient(34vw 34vw at 96% 10%, rgba(255, 106, 85, .38) 0%, transparent 62%),
+            radial-gradient(42vw 42vw at 70% 92%, rgba(40, 160, 255, .38) 0%, transparent 64%),
+            radial-gradient(30vw 30vw at 18% 88%, rgba(40, 210, 170, .26) 0%, transparent 62%);
+    --glass: rgba(34, 30, 52, .48);
+    --glass-strong: rgba(34, 30, 52, .7);
+    --glass-rim: rgba(255, 255, 255, .22);
+    --glass-shade: rgba(255, 255, 255, .04);
+    --glass-shadow: 0 1px 1px rgba(0, 0, 0, .3), 0 20px 48px -16px rgba(0, 0, 0, .7);
+    --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(255, 255, 255, .05), inset 0 0 0 1px rgba(255, 255, 255, .08);
+    --surface: var(--glass);
+    --solid: rgba(44, 40, 64, .7);
+    --line: rgba(255, 255, 255, .12);
+    --soft: rgba(255, 255, 255, .07);
+    --accent: #F4F2FA;
+  }
+}
+
+/* The glass material, shared by every floating surface. */
+.panel, .empty, .fact, .music, .mdlist, .cand, .who-opt, .card-link, .optional-box, .switch, .tabs, .seg, .seg2, .btn:not(.primary), .chip,
+.field input, .field select, .field textarea, .rating button, .iconbtn {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-rim);
+  box-shadow: var(--glass-hi), var(--glass-shadow);
+}
+.panel, .empty { position: relative; overflow: hidden; border-radius: 30px; }
+/* Specular sheen across the top of big panes. */
+.panel::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 120px; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0));
+  opacity: .55;
+}
+@media (prefers-color-scheme: dark) { .panel::before { opacity: .12; } }
+.panel > * { position: relative; }
+.optional-box, .who-opt, .card-link, .fact, .cand { background: var(--glass-shade); box-shadow: var(--glass-hi); border-radius: 22px; }
+.field input, .field select, .field textarea { background: var(--glass-strong); box-shadow: var(--glass-hi); border-color: var(--glass-rim); }
+.field input:focus, .field select:focus, .field textarea:focus { box-shadow: var(--glass-hi), 0 0 0 4px color-mix(in srgb, var(--violet) 25%, transparent); border-color: var(--violet); }
+.field input[type="file"] { background: var(--glass-shade); }
+
+/* Floating glass header: a capsule that hovers over the page. */
+.top {
+  margin: 10px 12px 0; top: 10px; border-radius: 28px;
+  background: var(--glass); border: 1px solid var(--glass-rim);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-hi), var(--glass-shadow);
+  padding: 10px 12px 10px 20px;
+}
+.tabs { background: var(--glass-shade); }
+.tabs a[aria-current="page"], .seg label:has(input:checked), .seg2 button[aria-pressed="true"] {
+  background: var(--glass-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 6px 18px -6px rgba(40, 30, 110, .35);
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  .tabs a[aria-current="page"], .seg label:has(input:checked), .seg2 button[aria-pressed="true"] {
+    background: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 18px -6px rgba(0, 0, 0, .6);
+  }
+}
+.seg { border-radius: 22px; }
+.seg label { border-radius: 18px; }
+
+/* Buttons: glass capsules. The main action is tinted glass with a light catching its top edge. */
+.btn { border-radius: 999px; }
+.btn.primary {
+  background: linear-gradient(180deg, rgba(120, 100, 255, .95), rgba(84, 62, 238, .95));
+  border: 1px solid rgba(255, 255, 255, .45); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 6px rgba(40, 20, 140, .35), 0 12px 28px -10px rgba(84, 62, 238, .65);
+  text-shadow: 0 1px 1px rgba(30, 10, 100, .25);
+}
+.btn.primary:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 6px rgba(40, 20, 140, .35), 0 16px 34px -10px rgba(84, 62, 238, .8); }
+.field input[type="file"]::file-selector-button { background: linear-gradient(180deg, #7864FF, #543EEE); color: #fff; }
+.rating button[aria-pressed="true"] { background: linear-gradient(180deg, rgba(120, 100, 255, .95), rgba(84, 62, 238, .95)); color: #fff; border-color: rgba(255, 255, 255, .45); }
+.chip:has(input:checked) { background: color-mix(in srgb, var(--violet) 22%, var(--glass)); border-color: color-mix(in srgb, var(--violet) 60%, white); }
+.who-opt.lead { background: color-mix(in srgb, var(--sun) 30%, transparent); border-color: rgba(255, 255, 255, .8); }
+
+/* The queue stays dark for the piano stand, as smoked glass. */
+.queue {
+  background: rgba(22, 20, 34, .72); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, .14); border-radius: 30px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), var(--glass-shadow);
+}
+.qi.now { background: linear-gradient(180deg, #FF8A72, #FF5E48); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 10px 24px -10px rgba(255, 94, 72, .8); }
+.qi.next { background: rgba(255, 255, 255, .08); }
+.note { background: color-mix(in srgb, var(--sun) 26%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid rgba(255, 255, 255, .7); border-radius: 20px; }
+
+/* Ticket keeps its color, with a glossy top highlight. */
+.done-card .slot::after, .ticket::after {
+  content: ""; position: absolute; inset: 0 0 50% 0; border-radius: 14px 14px 40% 40% / 14px 14px 30px 30px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0)); pointer-events: none;
+}
+
+/* Hallway screen: glass tiles over a glowing stage. */
+.hall-board section {
+  background: rgba(255, 255, 255, .08); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 24px 60px -20px rgba(0, 0, 0, .7);
+}
+.hall-now { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), 0 24px 60px -16px rgba(255, 94, 72, .7) !important; }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass: rgba(255, 255, 255, .9); --glass-strong: #fff; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: rgba(255, 255, 255, .94); --glass-strong: #fff; --glass-shade: rgba(255, 255, 255, .9); }
+}
