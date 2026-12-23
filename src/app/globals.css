@@ -351,7 +351,7 @@ a.who-opt:hover { transform: translateY(-1px); }
 .qr { width: 220px; height: 220px; background: #fff; padding: 10px; border-radius: var(--r-md); border: 1px solid var(--line); }
 
 @media (max-width: 900px) {
-  .acc, .md, .mdgrid { grid-template-columns: minmax(0, 1fr); }
+  .acc, .md, .mdgrid, .mdgrid.acting-grid { grid-template-columns: minmax(0, 1fr); }
   .acc .queue { order: 2; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
