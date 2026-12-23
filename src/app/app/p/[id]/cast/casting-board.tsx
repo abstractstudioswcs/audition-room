@@ -58,7 +58,7 @@ function Board({ d, refresh }: { d: ProductionData; refresh: () => void }) {
       <div>
         <h1 style={{ fontSize: 30 }}>Casting board</h1>
         <p className="lede" style={{ marginTop: 6 }}>
-          Place singers on characters, mark who you’re casting, and keep notes. One person can sit on several characters. Fit labels
+          Place performers on characters, mark who you’re casting, and keep notes. One person can sit on several characters. Fit labels
           come from ranges logged in the Music director view.
         </p>
       </div>
@@ -136,7 +136,7 @@ function Board({ d, refresh }: { d: ProductionData; refresh: () => void }) {
               })}
               {avail.length > 0 ? (
                 <div className="field">
-                  <label htmlFor={`add-${c.id}`}>Add a singer</label>
+                  <label htmlFor={`add-${c.id}`}>Add a performer</label>
                   <select
                     id={`add-${c.id}`}
                     value=""
@@ -151,7 +151,7 @@ function Board({ d, refresh }: { d: ProductionData; refresh: () => void }) {
                   </select>
                 </div>
               ) : (
-                d.auditioners.length === 0 && <p className="hint">Singers appear here after they check in.</p>
+                d.auditioners.length === 0 && <p className="hint">Performers appear here after they check in.</p>
               )}
             </section>
           );
