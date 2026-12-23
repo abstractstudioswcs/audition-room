@@ -9,9 +9,9 @@ export function StageDoodle({ width = 220 }: { width?: number }) {
       <rect x="18" y="102" width="184" height="10" rx="5" fill="var(--ink)" opacity=".85" />
       <ellipse cx="110" cy="103" rx="36" ry="5" fill="var(--sun)" />
       {/* curtains */}
-      <path d="M10 6 H70 C62 30 66 60 54 102 H22 C30 70 18 36 10 6 Z" fill="var(--accent)" />
-      <path d="M210 6 H150 C158 30 154 60 166 102 H198 C190 70 202 36 210 6 Z" fill="var(--accent)" />
-      <path d="M10 6 H210 V18 C190 26 170 18 150 24 C130 30 90 30 70 24 C50 18 30 26 10 18 Z" fill="var(--accent-lip)" />
+      <path d="M10 6 H70 C62 30 66 60 54 102 H22 C30 70 18 36 10 6 Z" fill="var(--coral)" />
+      <path d="M210 6 H150 C158 30 154 60 166 102 H198 C190 70 202 36 210 6 Z" fill="var(--coral)" />
+      <path d="M10 6 H210 V18 C190 26 170 18 150 24 C130 30 90 30 70 24 C50 18 30 26 10 18 Z" fill="#E0503C" />
       <path d="M40 30 C44 50 40 76 36 98" stroke="#fff" strokeOpacity=".35" strokeWidth="3" fill="none" strokeLinecap="round" />
       <path d="M180 30 C176 50 180 76 184 98" stroke="#fff" strokeOpacity=".35" strokeWidth="3" fill="none" strokeLinecap="round" />
       {/* star on its mark, with a music note */}

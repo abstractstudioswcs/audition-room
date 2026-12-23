@@ -64,6 +64,6 @@ Theatres pay per production (roughly $29-79) or a season pass; performers use it
 
 ## Working agreements
 
-- Look (Dec 2026, bright and playful): warm paper #FFF6EC, plum ink #2A1B4A, coral action #F2483A, teal good news #0FA39A, sunny yellow #FFC934 highlights. Fredoka headings and numbers, Figtree body, IBM Plex Mono for notes/tempo. Chunky buttons with a 4px lip, 2px borders, generous radii, curtain-scallop edge under the top bar, audition numbers shown as a yellow ticket stub. Dark-mode tokens included. Tokens live at the top of globals.css.
+- Look (Dec 2026, soft and airy, after craft.do): pale #F6F5FA canvas with pastel radial washes, frosted white cards with large soft shadows, near-black pill buttons, segmented-control trays, violet #6B57F5 for selection and focus, coral #FF6A55 for live (now singing), teal #13A594 for good news, yellow ticket stub for audition numbers. Figtree throughout (800 tight headings), IBM Plex Mono for notes/tempo. Dark-mode tokens included. Tokens live at the top of globals.css.
 - 44px minimum touch targets; must work one-handed on a phone and on a tablet on a piano music stand.
 - Plain, sentence-case copy written for theatre people, not developers.
