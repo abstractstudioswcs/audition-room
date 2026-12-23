@@ -42,7 +42,7 @@ export function AgeQuestion({ value, onChange }: { value: AgeBand | null; onChan
   return (
     <fieldset>
       <legend>How old are you?</legend>
-      <div className="seg">
+      <div className="seg three">
         {AGE_OPTIONS.map(([v, label]) => (
           <label key={v}>
             <input type="radio" name="age_band" value={v} checked={value === v} onChange={() => onChange(v)} />

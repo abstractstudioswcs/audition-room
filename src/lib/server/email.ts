@@ -31,11 +31,11 @@ const esc = (s: string) =>
 
 /** Plain, readable email: paragraphs and one button. */
 function layout(paragraphs: string[], button: { label: string; href: string }, after: string[] = []): { text: string; html: string } {
-  const p = (t: string) => `<p style="margin:0 0 14px;font:16px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#1b1f2a">${esc(t)}</p>`;
+  const p = (t: string) => `<p style="margin:0 0 14px;font:16px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#2A1B4A">${esc(t)}</p>`;
   const html = [
     `<div style="max-width:560px;margin:0 auto;padding:24px">`,
     ...paragraphs.map(p),
-    `<p style="margin:22px 0"><a href="${esc(button.href)}" style="display:inline-block;background:#2340C8;color:#fff;text-decoration:none;font:600 16px -apple-system,Segoe UI,Roboto,sans-serif;padding:14px 22px;border-radius:10px">${esc(button.label)}</a></p>`,
+    `<p style="margin:22px 0"><a href="${esc(button.href)}" style="display:inline-block;background:#C8301F;color:#fff;text-decoration:none;font:700 16px -apple-system,Segoe UI,Roboto,sans-serif;padding:14px 24px;border-radius:14px;border-bottom:4px solid #8F1F14">${esc(button.label)}</a></p>`,
     p(`Or open this link: ${button.href}`),
     ...after.map(p),
     `</div>`,

@@ -64,6 +64,6 @@ Theatres pay per production (roughly $29-79) or a season pass; performers use it
 
 ## Working agreements
 
-- Keep the prototype's look: IBM Plex Sans body, Space Grotesk headings, IBM Plex Mono for notes/tempo, blue accent #2340C8, amber for warnings, dark-mode tokens included.
+- Look (Dec 2026, bright and playful): warm paper #FFF6EC, plum ink #2A1B4A, coral action #F2483A, teal good news #0FA39A, sunny yellow #FFC934 highlights. Fredoka headings and numbers, Figtree body, IBM Plex Mono for notes/tempo. Chunky buttons with a 4px lip, 2px borders, generous radii, curtain-scallop edge under the top bar, audition numbers shown as a yellow ticket stub. Dark-mode tokens included. Tokens live at the top of globals.css.
 - 44px minimum touch targets; must work one-handed on a phone and on a tablet on a piano music stand.
 - Plain, sentence-case copy written for theatre people, not developers.

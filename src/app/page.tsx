@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StageDoodle } from "@/components/stage-doodle";
 import { CodeEntry } from "./code-entry";
 
 export default function Welcome() {
@@ -13,7 +14,8 @@ export default function Welcome() {
       <main className="page">
         <div className="narrow">
           <section className="panel">
-            <h1 style={{ fontSize: 30 }}>Who’s using this device?</h1>
+            <StageDoodle />
+            <h1 style={{ fontSize: 32 }}>Who’s using this device?</h1>
             <p className="lede">Performers don’t need an account. The audition team signs in.</p>
             <div className="who-list">
               <div className="who-opt lead">
