@@ -19,6 +19,9 @@ Run musical auditions from three devices: performers check in on their phones, t
 | `/app` | Team | Theatres, team codes, productions |
 | `/app/p/<id>` | Team | Setup: characters with ranges, audition sessions, check-in links and QR codes |
 | `/app/p/<id>/cast` | Director | Casting board: Considering, Callback, Cast |
+| `/r/<code>` | Public sign-up link a theatre posts ahead of auditions: pick days, time slots and parts. |
+| `/r/me/<link>` | A performer's sign-up page: their days, “Check in now” on the day, change or remove. |
+| `/app/p/<id>/signups` | Team view of who's coming each day and interest by part. |
 | `/me/<link>` | A performer's private page: place in line, change or remove their check-in. Parents of under-13s finish check-in here. |
 | `/app/s/<id>/screen` | Hallway screen: now singing, next, on deck. |
 | `/app/s/<id>/poster` | Printable check-in poster with QR code. |

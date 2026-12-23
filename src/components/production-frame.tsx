@@ -62,6 +62,7 @@ function allTabs(d: ProductionData, sessionId: string | null): Tab[] {
   const sid = sessionId ?? d.sessions[d.sessions.length - 1]?.id ?? null;
   const s = sid ? `/app/s/${sid}` : null;
   return [
+    { href: `${p}/signups`, label: "Sign-ups" },
     ...(s
       ? [
           { href: `${s}/overview`, label: "Overview" },

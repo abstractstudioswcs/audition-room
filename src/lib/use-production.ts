@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import type { Auditioner, Casting, Character, Production, RehearsalEvent, Score, Session, Theatre } from "@/lib/types";
+import type { Auditioner, AuditionSlot, Casting, Character, Production, RehearsalEvent, Score, Session, Signup, SignupDay, Theatre } from "@/lib/types";
 
 export type ProductionData = {
   theatre: Theatre;
@@ -13,6 +13,9 @@ export type ProductionData = {
   scores: Record<string, Score>;
   castings: Casting[];
   events: RehearsalEvent[];
+  signups: Signup[];
+  signupDays: SignupDay[];
+  slots: AuditionSlot[];
 };
 
 export type LoadState = "loading" | "ready" | "missing" | "error";
@@ -34,11 +37,12 @@ export function useProduction(productionId: string | null) {
     const { data: production, error: pErr } = await sb.from("productions").select("*").eq("id", productionId).maybeSingle();
     if (pErr) return setState("error");
     if (!production) return setState("missing");
-    const [theatre, characters, sessions, events] = await Promise.all([
+    const [theatre, characters, sessions, events, signups] = await Promise.all([
       sb.from("theatres").select("*").eq("id", production.theatre_id).single(),
       sb.from("characters").select("*").eq("production_id", productionId).order("sort").order("created_at"),
       sb.from("sessions").select("*").eq("production_id", productionId).order("created_at"),
       sb.from("rehearsal_events").select("*").eq("production_id", productionId).order("date").order("start_time"),
+      sb.from("signups").select("*").eq("production_id", productionId).order("created_at"),
     ]);
     if (theatre.error || characters.error || sessions.error) return setState("error");
     const sessionIds = sessions.data.map((s) => s.id);
@@ -48,9 +52,12 @@ export function useProduction(productionId: string | null) {
       : { data: [] as Auditioner[], error: null };
     if (auditioners.error) return setState("error");
     const audIds = auditioners.data.map((a) => a.id);
-    const [scores, castings] = await Promise.all([
+    const signupIds = signups.error ? [] : (signups.data as Signup[]).map((x) => x.id);
+    const [scores, castings, signupDays, slots] = await Promise.all([
       audIds.length ? sb.from("scores").select("*").in("auditioner_id", audIds) : Promise.resolve({ data: [] as Score[], error: null }),
       charIds.length ? sb.from("castings").select("*").in("character_id", charIds) : Promise.resolve({ data: [] as Casting[], error: null }),
+      signupIds.length ? sb.from("signup_days").select("*").in("signup_id", signupIds) : Promise.resolve({ data: [] as SignupDay[], error: null }),
+      sessionIds.length ? sb.from("audition_slots").select("*").in("session_id", sessionIds).order("start_time") : Promise.resolve({ data: [] as AuditionSlot[], error: null }),
     ]);
     if (scores.error || castings.error) return setState("error");
     const scoreMap: Record<string, Score> = {};
@@ -65,6 +72,10 @@ export function useProduction(productionId: string | null) {
       castings: castings.data,
       // Missing until the calendar update is run in Supabase; the rest still works.
       events: events.error ? [] : (events.data as RehearsalEvent[]),
+      // Missing until the sign-up update is run in Supabase.
+      signups: signups.error ? [] : (signups.data as Signup[]),
+      signupDays: signupDays.error ? [] : (signupDays.data as SignupDay[]),
+      slots: slots.error ? [] : (slots.data as AuditionSlot[]),
     });
     setState("ready");
   }, [productionId]);
@@ -80,10 +91,10 @@ export function useProduction(productionId: string | null) {
     refresh();
     const sb = supabaseBrowser();
     const channel = sb.channel(`production-${productionId}`);
-    for (const table of ["characters", "sessions", "rehearsal_events"]) {
+    for (const table of ["characters", "sessions", "rehearsal_events", "signups"]) {
       channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `production_id=eq.${productionId}` }, soon);
     }
-    for (const table of ["auditioners", "scores", "castings"]) {
+    for (const table of ["auditioners", "scores", "castings", "signup_days", "audition_slots"]) {
       channel.on("postgres_changes", { event: "*", schema: "public", table }, soon);
     }
     let poll: ReturnType<typeof setInterval> | null = null;

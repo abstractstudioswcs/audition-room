@@ -563,3 +563,15 @@ a.who-opt:hover { transform: translateY(-1px); }
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: rgba(255, 255, 255, .94); --glass-strong: #fff; --glass-shade: rgba(255, 255, 255, .9); }
 }
+
+/* ---------- sign up ahead: day picker ---------- */
+.day-pick { display: flex; flex-direction: column; gap: 10px; }
+.day-card { border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; background: var(--glass-shade, var(--solid)); transition: border-color .15s, background .15s; }
+.day-card.on { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 10%, var(--solid)); }
+.day-main { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; min-height: 44px; }
+.day-main input { margin-top: 3px; flex: none; }
+.day-main strong { font-size: 17px; }
+.day-count { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--glass-shade, var(--solid)); }
+.day-count .big { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.day-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.day-count[aria-pressed="true"] { border-color: var(--violet); box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 25%, transparent); }

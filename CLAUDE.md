@@ -17,7 +17,8 @@ The production app is built: Next.js 16 + Supabase (Postgres, Auth, Realtime, St
 - `src/lib/music.ts` note parsing and range fit (unit-tested in `music.test.ts`).
 - `src/lib/use-production.ts` one hook loads a production's data and keeps it live via Supabase Realtime, polling if the socket drops.
 - `src/app/api/uploads/route.ts` issues performers one-time signed upload URLs (service-role key, server only).
-- `src/app/c/[code]` performer check-in; `src/app/app/...` staff views.
+- `src/app/c/[code]` performer check-in (prefilled from `?signup=<token>`); `src/app/r/...` sign up ahead; `src/app/app/...` staff views.
+- `src/app/api/daily` daily cron: day-before sign-up reminders, then under-13 cleanup.
 
 ## Next.js 16 notes
 
@@ -64,6 +65,6 @@ Theatres pay per production (roughly $29-79) or a season pass; performers use it
 
 ## Working agreements
 
-- Look (Dec 2026, soft and airy, after craft.do): pale #F6F5FA canvas with pastel radial washes, frosted white cards with large soft shadows, near-black pill buttons, segmented-control trays, violet #6B57F5 for selection and focus, coral #FF6A55 for live (now singing), teal #13A594 for good news, yellow ticket stub for audition numbers. Figtree throughout (800 tight headings), IBM Plex Mono for notes/tempo. Dark-mode tokens included. Tokens live at the top of globals.css.
+- Look (Dec 2026, liquid glass over the soft craft.do base; glass layer at the end of globals.css): pale #F6F5FA canvas with pastel radial washes, frosted white cards with large soft shadows, near-black pill buttons, segmented-control trays, violet #6B57F5 for selection and focus, coral #FF6A55 for live (now singing), teal #13A594 for good news, yellow ticket stub for audition numbers. Figtree throughout (800 tight headings), IBM Plex Mono for notes/tempo. Dark-mode tokens included. Tokens live at the top of globals.css.
 - 44px minimum touch targets; must work one-handed on a phone and on a tablet on a piano music stand.
 - Plain, sentence-case copy written for theatre people, not developers.

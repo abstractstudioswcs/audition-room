@@ -92,3 +92,70 @@ export function performerLinkEmail(o: { to: string; name: string; slot: number; 
     ),
   };
 }
+
+/* ---------- sign up ahead ---------- */
+
+export function signupLinkEmail(o: { to: string; name: string; production: string; days: string[]; link: string }): Mail {
+  return {
+    to: o.to,
+    subject: `You’re signed up to audition for ${o.production}`,
+    ...layout(
+      [
+        `Thanks, ${o.name}. You’re signed up to audition for ${o.production}.`,
+        `You said you’re coming: ${o.days.join("; ")}.`,
+        "On the day, open the link below and tap “Check in now”. Your details are already filled in, so you’ll just add your song and music.",
+      ],
+      { label: "See my sign-up", href: o.link },
+      ["Use the same link to change your days or remove your sign-up. Keep it to yourself."],
+    ),
+  };
+}
+
+export function signupReminderEmail(o: { to: string; name: string; child: boolean; production: string; theatre: string; days: string[]; link: string }): Mail {
+  const who = o.child ? o.name : "you";
+  return {
+    to: o.to,
+    subject: `Auditions tomorrow: ${o.production}`,
+    ...layout(
+      [
+        `A reminder that ${o.child ? `${o.name} is` : "you’re"} signed up to audition for ${o.production} with ${o.theatre} tomorrow.`,
+        ...o.days,
+        `When ${o.child ? "you get there" : "you arrive"}, open the link below and tap “Check in now” to get ${o.child ? `${o.name}’s` : "your"} audition number. Have ${o.child ? "their" : "your"} music ready to upload or bring.`,
+      ],
+      { label: o.child ? `Check ${o.name} in` : "Check in", href: o.link },
+      [`Can’t make it? Use the same link to change days or remove ${o.child ? `${who}’s sign-up` : "your sign-up"}.`],
+    ),
+  };
+}
+
+export function parentSignupInviteEmail(o: { to: string; child: string; production: string; theatre: string; link: string }): Mail {
+  return {
+    to: o.to,
+    subject: `Finish ${o.child}’s audition sign-up for ${o.production}`,
+    ...layout(
+      [
+        `${o.child} wants to sign up to audition for ${o.production} with ${o.theatre}.`,
+        `Because ${o.child} is under 13, we need a parent or guardian to finish signing up: which audition days you’re coming and how to reach you.`,
+        `So far we only have ${o.child}’s first name and this email address.`,
+      ],
+      { label: `Finish ${o.child}’s sign-up`, href: o.link },
+      ["If you didn’t expect this, open the link and tap “Remove this sign-up”, or ignore this email. Unfinished sign-ups are deleted after 7 days."],
+    ),
+  };
+}
+
+export function parentSignupConfirmEmail(o: { to: string; child: string; production: string; link: string; keepDays: number }): Mail {
+  return {
+    to: o.to,
+    subject: `${o.child} is signed up for ${o.production} auditions`,
+    ...layout(
+      [
+        `Thanks. ${o.child} is signed up to audition for ${o.production}.`,
+        "On audition day, open the link below and tap “Check in now”. You’ll add their song and music, and they’ll get their number right away.",
+        `The audition team keeps this information for ${o.keepDays === 365 ? "a year, because you asked us to keep it on file" : "90 days"}, then it’s deleted.`,
+      ],
+      { label: "Review the sign-up", href: o.link },
+      ["Keep this email. Anyone with the link can change or delete the sign-up."],
+    ),
+  };
+}

@@ -6,6 +6,9 @@ export type Production = {
   title: string;
   rehearsal_info: string;
   questions: Question[];
+  signup_code: string;
+  signup_open: boolean;
+  signup_note: string;
   created_at: string;
 };
 
@@ -31,8 +34,40 @@ export type Session = {
   checkin_code: string;
   checkin_open: boolean;
   current_auditioner_id: string | null;
+  /** Audition day details, shown on the sign-up page. */
+  date: string | null;
+  start_time: string;
+  end_time: string;
+  location: string;
   created_at: string;
 };
+
+/** An optional time slot within an audition day. */
+export type AuditionSlot = { id: string; session_id: string; start_time: string; end_time: string };
+
+/** Someone who signed up ahead of auditions. */
+export type Signup = {
+  id: string;
+  production_id: string;
+  name: string;
+  age_band: AgeBand;
+  email: string;
+  phone: string;
+  guardian_name: string;
+  guardian_email: string;
+  guardian_phone: string;
+  consent_keep: boolean;
+  consent_contact: boolean;
+  parent_status: "none" | "waiting" | "confirmed";
+  character_ids: string[];
+  answers: Record<string, string>;
+  conflicts: Conflict[];
+  conflict_notes: string;
+  no_conflicts: boolean;
+  note: string;
+  created_at: string;
+};
+export type SignupDay = { signup_id: string; session_id: string; slot_id: string | null; auditioner_id: string | null; reminded_at: string | null };
 
 export type MusicFile = { path: string; name: string; type: string };
 export type MusicType = "sheet" | "track" | "link" | "phone";
@@ -127,6 +162,37 @@ export type CheckinInfo = {
   characters: { id: string; name: string }[];
   events?: RehearsalEvent[];
   questions?: Question[];
+};
+
+/** An audition day as performers see it on the sign-up page. */
+export type AuditionDay = {
+  id: string;
+  name: string;
+  date: string | null;
+  start_time: string;
+  end_time: string;
+  location: string;
+  checkin_open: boolean;
+  slots: { id: string; start_time: string; end_time: string }[];
+};
+
+export type SignupInfo = Omit<CheckinInfo, "session_id" | "session" | "open"> & {
+  production_id: string;
+  code: string;
+  open: boolean;
+  note: string;
+  days: AuditionDay[];
+};
+
+/** What a performer's sign-up link shows. */
+export type MySignup = {
+  can_edit: boolean;
+  name: string;
+  age_band: AgeBand;
+  parent_status: Signup["parent_status"];
+  info: SignupInfo;
+  days: { session_id: string; slot_id: string | null; checked_in_slot: number | null; checkin_code: string | null }[];
+  entry: Signup | null;
 };
 
 /** What a performer's private link shows. */

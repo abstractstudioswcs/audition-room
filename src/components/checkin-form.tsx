@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Calendar } from "@/components/calendar";
 import { eventName, eventTime, initialMonth } from "@/lib/calendar";
 import { formatDay } from "@/lib/conflicts";
+import { dayDetails, dayTitle, timeSpan } from "@/lib/days";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   AUDIO_TYPES,
@@ -12,6 +13,7 @@ import {
   MAX_FILES,
   SHEET_TYPES,
   type AgeBand,
+  type AuditionDay,
   type Auditioner,
   type CheckinInfo,
   type MusicFile,
@@ -38,7 +40,7 @@ export const AGE_OPTIONS: [AgeBand, string][] = [
   ["adult", "18 or older"],
 ];
 
-export function AgeQuestion({ value, onChange }: { value: AgeBand | null; onChange: (v: AgeBand) => void }) {
+export function AgeQuestion({ value, onChange, signup = false }: { value: AgeBand | null; onChange: (v: AgeBand) => void; signup?: boolean }) {
   return (
     <fieldset>
       <legend>How old are you?</legend>
@@ -50,7 +52,7 @@ export function AgeQuestion({ value, onChange }: { value: AgeBand | null; onChan
           </label>
         ))}
       </div>
-      <p className="hint">We ask so we only collect what we need. Under 13, a parent or guardian finishes your check-in.</p>
+      <p className="hint">We ask so we only collect what we need. Under 13, a parent or guardian {signup ? "finishes signing you up" : "finishes your check-in"}.</p>
     </fieldset>
   );
 }
@@ -85,25 +87,37 @@ async function upload(
 
 /* ---------- the form ---------- */
 
+/** What the form needs to know about the show. */
+export type FormInfo = Pick<CheckinInfo, "theatre" | "characters" | "events" | "questions" | "rehearsal_info"> & { days?: AuditionDay[] };
+
 export function CheckinFields({
   mode,
   band,
   info,
   initial,
-  auth,
+  auth = {},
   submitLabel,
   save,
+  kind = "checkin",
+  lockedName,
+  initialDays,
 }: {
   mode: FormMode;
   band: AgeBand;
-  info: CheckinInfo;
-  initial?: Auditioner | null;
-  auth: { code?: string; token?: string };
+  info: FormInfo;
+  initial?: Partial<Auditioner> | null;
+  auth?: { code?: string; token?: string };
   submitLabel: string;
+  /** checkin: the full audition-day form. signup: days, parts and contact, no music. */
+  kind?: "checkin" | "signup";
+  /** Name from a sign-up; shown instead of the name field. */
+  lockedName?: string;
+  /** Days already picked on a sign-up. */
+  initialDays?: { session_id: string; slot_id: string | null }[];
   /** Saves the entry. Throw an Error with a message the performer can act on. */
   save: (entry: Entry) => Promise<void>;
 }) {
-  const startType: MusicType = initial && initial.music_type !== "pending" ? initial.music_type : "sheet";
+  const startType: MusicType = initial?.music_type && initial.music_type !== "pending" ? initial.music_type : "sheet";
   const [musicType, setMusicType] = useState<MusicType>(startType);
   const [files, setFiles] = useState<File[]>([]);
   const [kept, setKept] = useState<MusicFile[]>(initial?.files ?? []);
@@ -113,9 +127,13 @@ export function CheckinFields({
   const [conflicts, setConflicts] = useState<ConflictRow[]>(() => (initial?.conflicts ?? []).map(toRow));
   const [noConflicts, setNoConflicts] = useState(initial?.no_conflicts ?? false);
   const [answers, setAnswers] = useState<Record<string, string>>(initial?.answers ?? {});
+  const [days, setDays] = useState<Record<string, string>>(() =>
+    Object.fromEntries((initialDays ?? []).map((d) => [d.session_id, d.slot_id ?? ""])),
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const questions = info.questions ?? [];
+  const signup = kind === "signup";
   const child = band === "child";
   const who = child ? initial?.name ?? "your child" : "you";
 
@@ -124,13 +142,18 @@ export function CheckinFields({
     setError("");
     const f = new FormData(e.currentTarget);
     const val = (k: string) => String(f.get(k) ?? "").trim();
-    const name = mode === "new" ? val("name") : initial?.name ?? "";
+    const name = lockedName ?? (mode === "new" ? val("name") : initial?.name ?? "");
     const song = val("song");
     const email = val("email"), phone = val("phone");
     const gName = val("guardian_name"), gEmail = val("guardian_email"), gPhone = val("guardian_phone");
 
     // Musical details are optional and never block a check-in.
-    if (!name || !song) return setError(mode === "new" ? "Add your name and song title to check in." : "Add a song title.");
+    if (signup) {
+      if (!name) return setError("Add your name.");
+      if (Object.keys(days).length === 0) return setError("Pick at least one audition day.");
+    } else if (!name || !song) {
+      return setError(mode === "new" && !lockedName ? "Add your name and song title to check in." : "Add a song title.");
+    }
     if (band === "adult" && !email && !phone) return setError("Add an email or phone number so the team can reach you about callbacks.");
     if (email && !looksLikeEmail(email)) return setError("Check your email address.");
     if (band !== "adult" && !gName) return setError("Add a parent or guardian’s name.");
@@ -156,6 +179,37 @@ export function CheckinFields({
     const link = val("track_link");
     if (musicType === "link" && link && !/^https?:\/\//i.test(link)) return setError("Track links start with https://");
 
+    const common = {
+      age_band: band,
+      name,
+      character_ids: chars,
+      conflicts: conflicts
+        .filter((c) => c.date)
+        .map((c) => ({ date: c.date, start: c.allDay ? "" : c.start, end: c.allDay ? "" : c.end, note: c.note.trim() })),
+      conflict_notes: val("conflict_notes"),
+      no_conflicts: noConflicts && conflicts.every((c) => !c.date),
+      email: child ? "" : email,
+      phone: child ? "" : phone,
+      guardian_name: gName,
+      guardian_email: gEmail,
+      guardian_phone: gPhone,
+      consent_keep: f.get("consent_keep") === "on",
+      consent_contact: f.get("consent_contact") === "on",
+      answers,
+    };
+
+    if (signup) {
+      try {
+        setBusy(mode === "new" ? "Signing up…" : "Saving…");
+        await save({ ...common, note: val("signup_note"), days: Object.entries(days).map(([session_id, slot]) => ({ session_id, slot_id: slot || null })) });
+        setBusy(null);
+      } catch (x) {
+        setError(x instanceof Error ? x.message : "That didn’t save. Try again.");
+        setBusy(null);
+      }
+      return;
+    }
+
     try {
       // The headshot goes up first, then the music, all through one-time upload links.
       const all = headshot ? [headshot, ...uploading] : uploading;
@@ -163,8 +217,7 @@ export function CheckinFields({
       const headshotPath = headshot ? stored.shift()!.path : keptHeadshot;
       setBusy(mode === "new" ? "Checking in…" : "Saving…");
       await save({
-        age_band: band,
-        name,
+        ...common,
         song,
         show: val("show"),
         music_type: musicType,
@@ -176,21 +229,7 @@ export function CheckinFields({
         first_note: val("first_note"),
         tempo: val("tempo"),
         note: val("note"),
-        character_ids: chars,
         headshot_path: headshotPath,
-        conflicts: conflicts
-          .filter((c) => c.date)
-          .map((c) => ({ date: c.date, start: c.allDay ? "" : c.start, end: c.allDay ? "" : c.end, note: c.note.trim() })),
-        conflict_notes: val("conflict_notes"),
-        no_conflicts: noConflicts && conflicts.every((c) => !c.date),
-        email: child ? "" : email,
-        phone: child ? "" : phone,
-        guardian_name: gName,
-        guardian_email: gEmail,
-        guardian_phone: gPhone,
-        consent_keep: f.get("consent_keep") === "on",
-        consent_contact: f.get("consent_contact") === "on",
-        answers,
       });
       setBusy(null);
     } catch (x) {
@@ -205,16 +244,25 @@ export function CheckinFields({
 
   return (
     <form onSubmit={submit} noValidate className="stack" style={{ gap: 14 }}>
-      {mode === "new" ? (
+      {lockedName ? (
+        <div className="note">
+          {child ? `Checking in ${lockedName}` : `Checking in as ${lockedName}`}. Your details from signing up are filled in below.
+          {child ? "" : " Add your song and music."}
+        </div>
+      ) : mode === "new" ? (
         <div className="field">
           <label htmlFor="ci-name">Your name</label>
           <input id="ci-name" name="name" autoComplete="name" required maxLength={80} />
           <p className="hint">
             {band === "teen" ? "First name and last initial is enough. " : ""}
-            Check in once. You can pick every character you’d like to be considered for below.
+            {signup
+              ? "Sign up once, even if you’re coming more than one day."
+              : "Check in once. You can pick every character you’d like to be considered for below."}
           </p>
         </div>
       ) : null}
+
+      {signup && <DaysPicker days={info.days ?? []} picked={days} setPicked={setDays} who={child ? who : "you"} />}
 
       {/* ---------- contact ---------- */}
       {!child && (
@@ -264,6 +312,8 @@ export function CheckinFields({
         </fieldset>
       )}
 
+      {!signup && (
+        <>
       {/* ---------- headshot ---------- */}
       <div className="field">
         <label htmlFor="ci-headshot">Headshot (optional)</label>
@@ -397,10 +447,16 @@ export function CheckinFields({
         <label htmlFor="ci-msg">Note for the pianist (optional)</label>
         <textarea id="ci-msg" name="note" rows={2} maxLength={500} defaultValue={initial?.note ?? ""} />
       </div>
+        </>
+      )}
 
       {info.characters.length > 0 && (
         <fieldset>
-          <legend>Characters {child ? `${who} would` : "you’d"} like to be considered for</legend>
+          <legend>
+            {signup
+              ? `Parts ${child ? `${who} is` : "you’re"} interested in (if ${child ? "they know" : "you know"})`
+              : `Characters ${child ? `${who} would` : "you’d"} like to be considered for`}
+          </legend>
           <div className="chips">
             {info.characters.map((c) => (
               <label className="chip" key={c.id}>
@@ -420,6 +476,14 @@ export function CheckinFields({
         <Questions questions={questions} answers={answers} setAnswers={setAnswers} />
       )}
 
+      {signup && (
+        <div className="field">
+          <label htmlFor="ci-snote">Anything else the team should know (optional)</label>
+          <textarea id="ci-snote" name="signup_note" rows={2} maxLength={500} defaultValue={initial?.note ?? ""}
+            placeholder="Coming late on Saturday, auditioning with a sibling, dance experience" />
+        </div>
+      )}
+
       <Conflicts info={info} rows={conflicts} setRows={setConflicts} none={noConflicts} setNone={setNoConflicts}
         initialNotes={initial?.conflict_notes ?? ""} />
 
@@ -429,9 +493,9 @@ export function CheckinFields({
           <strong style={{ color: "var(--ink)", fontSize: 16 }}>Your information</strong>
         </legend>
         <p className="hint">
-          Only the audition team at {theatre} sees this check-in.{" "}
+          Only the audition team at {theatre} sees this {signup ? "sign-up" : "check-in"}.{" "}
           {mode === "new"
-            ? "You can change or remove it later from the link you get next."
+            ? `You can change or remove ${signup ? "your sign-up" : "it"} later from the link you get next.`
             : mode === "parent"
               ? "You can change or remove it any time from the link in your email."
               : "You can change or remove it any time from this page."}
@@ -524,7 +588,7 @@ function Conflicts({
   setNone,
   initialNotes,
 }: {
-  info: CheckinInfo;
+  info: FormInfo;
   rows: ConflictRow[];
   setRows: (r: ConflictRow[]) => void;
   none: boolean;
@@ -625,6 +689,66 @@ function Conflicts({
         <label htmlFor="ci-conflict-notes">Anything else about the schedule (optional)</label>
         <textarea id="ci-conflict-notes" name="conflict_notes" rows={2} maxLength={1000} defaultValue={initialNotes}
           placeholder="Every other weekend with family, out of town Thanksgiving week" />
+      </div>
+    </fieldset>
+  );
+}
+
+/* ---------- audition days (sign up ahead) ---------- */
+
+function DaysPicker({
+  days,
+  picked,
+  setPicked,
+  who,
+}: {
+  days: AuditionDay[];
+  picked: Record<string, string>;
+  setPicked: (fn: (cur: Record<string, string>) => Record<string, string>) => void;
+  who: string;
+}) {
+  if (days.length === 0) return <p className="hint">The team hasn’t added audition days yet. Check back soon.</p>;
+  return (
+    <fieldset>
+      <legend>Which days {who === "you" ? "are you" : `is ${who}`} coming?</legend>
+      <p className="hint" style={{ marginTop: -4 }}>Pick every day you plan to be there.</p>
+      <div className="day-pick">
+        {days.map((d) => {
+          const on = d.id in picked;
+          return (
+            <div key={d.id} className={`day-card${on ? " on" : ""}`}>
+              <label className="day-main">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={(e) =>
+                    setPicked((cur) => {
+                      const next = { ...cur };
+                      if (e.target.checked) next[d.id] = "";
+                      else delete next[d.id];
+                      return next;
+                    })
+                  }
+                />
+                <span>
+                  <strong>{dayTitle(d)}</strong>
+                  {dayDetails(d) && <span className="hint" style={{ display: "block" }}>{dayDetails(d)}</span>}
+                </span>
+              </label>
+              {on && d.slots.length > 0 && (
+                <div className="field" style={{ marginTop: 10 }}>
+                  <label htmlFor={`slot-${d.id}`}>Time slot</label>
+                  <select id={`slot-${d.id}`} value={picked[d.id]} onChange={(e) => setPicked((cur) => ({ ...cur, [d.id]: e.target.value }))}>
+                    <option value="">Any time</option>
+                    {d.slots.map((sl) => (
+                      <option key={sl.id} value={sl.id}>{timeSpan(sl.start_time, sl.end_time)}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </fieldset>
   );

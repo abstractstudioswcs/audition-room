@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ProductionFrame, productionTabs } from "@/components/production-frame";
 import { isNoteOrEmpty, VOICES } from "@/lib/music";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { makeSlots, timeSpan } from "@/lib/days";
 import type { Character, Question, QuestionType, Session } from "@/lib/types";
 import { useProduction, type ProductionData } from "@/lib/use-production";
 
@@ -18,6 +19,7 @@ export function Setup() {
       {(d) => (
         <div className="medium">
           <TitlePanel d={d} onSaved={refresh} />
+          <SignupPanel d={d} onSaved={refresh} />
           <SessionsPanel d={d} onSaved={refresh} />
           <CharactersPanel d={d} onSaved={refresh} />
           <QuestionsPanel d={d} onSaved={refresh} />
@@ -297,8 +299,11 @@ function SessionsPanel({ d, onSaved }: { d: ProductionData; onSaved: () => void 
   const [error, setError] = useState("");
   return (
     <section className="panel">
-      <h2 style={{ fontSize: 22 }}>Audition sessions</h2>
-      <p className="hint">One session per day or room, such as “Saturday” or “Callbacks”. Casting is shared across all of them.</p>
+      <h2 style={{ fontSize: 22 }}>Audition days</h2>
+      <p className="hint">
+        One per day or room, such as “Saturday” or “Callbacks”. Add the date, time and place so performers can pick it when they
+        sign up. Casting is shared across all of them.
+      </p>
       {d.sessions.length === 0 && <p className="lede">No sessions yet. Make one to get a check-in link.</p>}
       <div>
         {d.sessions.map((s) => (
@@ -319,10 +324,10 @@ function SessionsPanel({ d, onSaved }: { d: ProductionData; onSaved: () => void 
         }}
       >
         <div className="field" style={{ flex: "1 1 220px" }}>
-          <label htmlFor="sname">New session</label>
+          <label htmlFor="sname">New audition day</label>
           <input id="sname" placeholder="Saturday" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
         </div>
-        <button className="btn primary" type="submit" style={{ alignSelf: "flex-end" }}>Add session</button>
+        <button className="btn primary" type="submit" style={{ alignSelf: "flex-end" }}>Add day</button>
       </form>
       <p className="err" role="alert">{error}</p>
     </section>
@@ -360,8 +365,12 @@ function SessionRow({ s, count, d, onSaved }: { s: Session; count: number; d: Pr
     <div className="sessrow">
       <div className="spread">
         <h3 style={{ fontSize: 20 }}>{s.name}</h3>
-        <span className="hint">{count === 1 ? "1 check-in" : `${count} check-ins`}</span>
+        <span className="hint">
+          {count === 1 ? "1 check-in" : `${count} check-ins`}
+          {d.signupDays.some((x) => x.session_id === s.id) ? ` · ${d.signupDays.filter((x) => x.session_id === s.id).length} signed up` : ""}
+        </span>
       </div>
+      <DayDetails s={s} d={d} onSaved={onSaved} />
       <div className="inline">
         <Link className="btn primary" href={`/app/s/${s.id}`}>Open session</Link>
         <button className="btn" type="button" onClick={async () => {
@@ -402,6 +411,182 @@ function SessionRow({ s, count, d, onSaved }: { s: Session; count: number; d: Pr
         </button>
         <span className="saved" role="status">{msg}</span>
       </div>
+    </div>
+  );
+}
+
+/* ---------- sign up ahead ---------- */
+
+function SignupPanel({ d, onSaved }: { d: ProductionData; onSaved: () => void }) {
+  const p = d.production;
+  const [origin, setOrigin] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [msg, setMsg] = useState("");
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- window is only available after mount
+  useEffect(() => setOrigin(window.location.origin), []);
+  if (!p.signup_code) {
+    return (
+      <section className="panel">
+        <h2 style={{ fontSize: 22 }}>Sign up ahead</h2>
+        <p className="hint">Run the sign-up update in Supabase to turn this on.</p>
+      </section>
+    );
+  }
+  const link = `${origin}/r/${p.signup_code}`;
+  const undated = d.sessions.filter((s) => !s.date).length;
+
+  async function setOpen(open: boolean) {
+    const { error } = await supabaseBrowser().from("productions").update({ signup_open: open }).eq("id", p.id);
+    setMsg(error ? "That didn’t save. Try again." : "");
+    onSaved();
+  }
+
+  return (
+    <section className="panel">
+      <div className="spread">
+        <h2 style={{ fontSize: 22 }}>Sign up ahead</h2>
+        <Link className="btn small" href={`/app/p/${p.id}/signups`}>See sign-ups ({d.signups.length})</Link>
+      </div>
+      <p className="hint">
+        Post this link on Facebook or your website. Performers pick the audition days they’re coming and the parts they’re interested
+        in, get a reminder email the day before, and check in with one tap on the day.
+      </p>
+      <label className="follow" style={{ padding: 0 }}>
+        <input type="checkbox" checked={p.signup_open} onChange={(e) => setOpen(e.target.checked)} /> Sign-up is open
+      </label>
+      {p.signup_open && undated > 0 && (
+        <div className="banner" style={{ margin: 0 }}>
+          {undated === 1 ? "One audition day has" : `${undated} audition days have`} no date yet. Add dates below so performers know when to come.
+        </div>
+      )}
+      <div className="inline">
+        <button className="btn" type="button" onClick={async () => {
+          try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
+        }}>{copied ? "Link copied" : "Copy sign-up link"}</button>
+        <button className="btn" type="button" aria-expanded={!!qr} onClick={async () => {
+          if (qr) return setQr(null);
+          setQr(await QRCode.toDataURL(link, { margin: 1, width: 440 }));
+        }}>{qr ? "Hide QR code" : "Show QR code"}</button>
+        <a className="btn" href={link} target="_blank" rel="noopener">Preview</a>
+      </div>
+      <p className="hint">Sign-up link: <a href={link} target="_blank" rel="noopener">{link}</a></p>
+      {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
+      {qr && <img className="qr" src={qr} alt="QR code for the sign-up link" />}
+      <div className="field">
+        <label htmlFor="su-note">Message on the sign-up page (optional)</label>
+        <textarea id="su-note" rows={3} maxLength={1000} value={note ?? p.signup_note}
+          placeholder="Prepare 32 bars of a song in the style of the show. Wear clothes you can move in."
+          onChange={(e) => { setNote(e.target.value); setMsg(""); }} />
+      </div>
+      <div className="inline">
+        <button className="btn primary" type="button" disabled={note === null} onClick={async () => {
+          const { error } = await supabaseBrowser().from("productions").update({ signup_note: (note ?? "").trim() }).eq("id", p.id);
+          setMsg(error ? "That didn’t save. Try again." : "Saved");
+          if (!error) setNote(null);
+          onSaved();
+        }}>Save message</button>
+        <span className="saved" role="status">{note !== null && !msg ? "Unsaved changes" : msg}</span>
+      </div>
+    </section>
+  );
+}
+
+/** Date, time, place and optional time slots for one audition day. */
+function DayDetails({ s, d, onSaved }: { s: Session; d: ProductionData; onSaved: () => void }) {
+  const [form, setForm] = useState<{ date: string; start_time: string; end_time: string; location: string } | null>(null);
+  const [msg, setMsg] = useState("");
+  const [every, setEvery] = useState("15");
+  const [one, setOne] = useState("");
+  const slots = d.slots.filter((x) => x.session_id === s.id);
+  const [showSlots, setShowSlots] = useState(slots.length > 0);
+  const shown = form ?? { date: s.date ?? "", start_time: s.start_time ?? "", end_time: s.end_time ?? "", location: s.location ?? "" };
+  const edit = (patch: Partial<typeof shown>) => { setForm({ ...shown, ...patch }); setMsg(""); };
+  const sb = supabaseBrowser();
+
+  async function saveDay() {
+    if (shown.start_time && shown.end_time && shown.end_time <= shown.start_time) return setMsg("End time needs to be after the start time.");
+    const { error } = await sb.from("sessions").update({
+      date: shown.date || null, start_time: shown.start_time, end_time: shown.end_time, location: shown.location.trim().slice(0, 200),
+    }).eq("id", s.id);
+    setMsg(error ? "That didn’t save. Try again." : "Saved");
+    if (!error) setForm(null);
+    onSaved();
+  }
+  async function addSlots(list: { start_time: string; end_time: string }[]) {
+    const fresh = list.filter((x) => !slots.some((y) => y.start_time === x.start_time));
+    if (!fresh.length) return setMsg("Those time slots are already there.");
+    const { error } = await sb.from("audition_slots").insert(fresh.map((x) => ({ session_id: s.id, ...x })));
+    setMsg(error ? "Time slots didn’t save. Try again." : `Added ${fresh.length} time slot${fresh.length === 1 ? "" : "s"}`);
+    onSaved();
+  }
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="row4">
+        <div className="field">
+          <label htmlFor={`sd-date-${s.id}`}>Date</label>
+          <input id={`sd-date-${s.id}`} type="date" value={shown.date} onChange={(e) => edit({ date: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor={`sd-start-${s.id}`}>Starts</label>
+          <input id={`sd-start-${s.id}`} type="time" value={shown.start_time} onChange={(e) => edit({ start_time: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor={`sd-end-${s.id}`}>Ends</label>
+          <input id={`sd-end-${s.id}`} type="time" value={shown.end_time} onChange={(e) => edit({ end_time: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor={`sd-loc-${s.id}`}>Where</label>
+          <input id={`sd-loc-${s.id}`} value={shown.location} maxLength={200} placeholder="Main stage" onChange={(e) => edit({ location: e.target.value })} />
+        </div>
+      </div>
+      <div className="inline">
+        <button className="btn small" type="button" onClick={saveDay} disabled={form === null}>Save day details</button>
+        <label className="follow" style={{ padding: 0 }}>
+          <input type="checkbox" checked={showSlots} onChange={(e) => setShowSlots(e.target.checked)} /> Use time slots
+        </label>
+        <span className="saved" role="status">{form !== null && !msg ? "Unsaved changes" : msg}</span>
+      </div>
+      {showSlots && (
+        <div className="optional-box">
+          <p className="hint">Optional. Performers can pick a slot when they sign up, or choose “Any time”.</p>
+          <div className="inline">
+            <div className="field" style={{ width: 140 }}>
+              <label htmlFor={`sl-every-${s.id}`}>Every</label>
+              <select id={`sl-every-${s.id}`} value={every} onChange={(e) => setEvery(e.target.value)}>
+                {["5", "10", "15", "20", "30", "45", "60"].map((m) => <option key={m} value={m}>{m} minutes</option>)}
+              </select>
+            </div>
+            <button className="btn small" type="button" style={{ alignSelf: "flex-end" }} disabled={!s.start_time || !s.end_time}
+              onClick={() => addSlots(makeSlots(s.start_time, s.end_time, Number(every)))}>
+              Fill the day with slots
+            </button>
+            <div className="field" style={{ width: 140 }}>
+              <label htmlFor={`sl-one-${s.id}`}>Or add one at</label>
+              <input id={`sl-one-${s.id}`} type="time" value={one} onChange={(e) => setOne(e.target.value)} />
+            </div>
+            <button className="btn small" type="button" style={{ alignSelf: "flex-end" }} disabled={!one}
+              onClick={() => { addSlots([{ start_time: one, end_time: "" }]); setOne(""); }}>Add slot</button>
+          </div>
+          {!s.start_time || !s.end_time ? <p className="hint">Save a start and end time to fill the day automatically.</p> : null}
+          {slots.length > 0 && (
+            <div className="chips">
+              {slots.map((sl) => {
+                const taken = d.signupDays.filter((x) => x.slot_id === sl.id).length;
+                return (
+                  <span key={sl.id} className="chip" style={{ cursor: "default" }}>
+                    {timeSpan(sl.start_time, sl.end_time)}{taken ? ` · ${taken}` : ""}
+                    <button type="button" className="linkbtn" style={{ minHeight: 0 }} aria-label={`Remove the ${timeSpan(sl.start_time, sl.end_time)} slot`}
+                      onClick={async () => { await sb.from("audition_slots").delete().eq("id", sl.id); onSaved(); }}>✕</button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

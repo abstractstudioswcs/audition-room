@@ -232,4 +232,74 @@ select pg_temp.fails($$select count(*) from checkin_tokens$$, 'team cannot read 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select pg_temp.ok((select count(*) from auditioners where name = 'Jordan') = 0, 'other theatre sees no contact details');
 
+-- ---------- sign up ahead ----------
+reset role; set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+update sessions set date = current_date + 1, start_time = '18:00', end_time = '21:00', location = 'Main stage' where name = 'Sunday';
+insert into audition_slots (session_id, start_time, end_time) select id, '18:00', '18:30' from sessions where name = 'Sunday';
+insert into ids select 'slot', id from audition_slots;
+insert into ids select 'sunday', id from sessions where name = 'Sunday';
+insert into ids select 'scode', signup_code from productions where id = (select v::uuid from ids where k = 'production');
+select pg_temp.ok(length((select v from ids where k = 'scode')) = 10, 'every production gets a sign-up link');
+
+reset role; set role anon; set request.jwt.claim.sub = '';
+select pg_temp.fails($$select sign_up((select v from ids where k = 'scode'), '{"name":"Early","days":[]}')$$, 'sign-up is closed until the team opens it');
+reset role; set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+update productions set signup_open = true where id = (select v::uuid from ids where k = 'production');
+select pg_temp.fails($$insert into audition_slots (session_id, start_time) values ((select v::uuid from ids where k = 'sunday'), '9am')$$, 'slot times must be HH:MM');
+
+reset role; set role anon; set request.jwt.claim.sub = '';
+select pg_temp.ok((select jsonb_array_length(signup_info((select v from ids where k = 'scode')) -> 'days')) >= 2, 'sign-up page lists the audition days');
+select pg_temp.ok((select jsonb_array_length(d -> 'slots') from jsonb_array_elements(signup_info((select v from ids where k = 'scode')) -> 'days') d where d ->> 'name' = 'Sunday') = 1,
+  'sign-up page lists time slots');
+select pg_temp.fails($$select sign_up((select v from ids where k = 'scode'), '{"name":"Nodays","days":[]}')$$, 'must pick a day');
+select pg_temp.fails($$select sign_up((select v from ids where k = 'scode'), json_build_object('name','Wrong','days',json_build_array(json_build_object('session_id',gen_random_uuid())))::jsonb)$$,
+  'cannot pick a day from another show');
+insert into ids select 'su_adult', sign_up((select v from ids where k = 'scode'), jsonb_build_object('name', 'Casey Lane', 'email', 'casey@example.com',
+  'answers', '{"q1":"yes"}'::jsonb,
+  'days', jsonb_build_array(jsonb_build_object('session_id', (select v from ids where k = 'sunday'), 'slot_id', (select v from ids where k = 'slot'))))) ->> 'token';
+select pg_temp.ok(length((select v from ids where k = 'su_adult')) = 64, 'sign-up gives a private link');
+select pg_temp.fails($$select sign_up((select v from ids where k = 'scode'), jsonb_build_object('name', 'casey  lane', 'days', jsonb_build_array(jsonb_build_object('session_id', (select v from ids where k = 'sunday')))))$$,
+  'one sign-up per person');
+select pg_temp.ok(jsonb_array_length(my_signup((select v from ids where k = 'su_adult')) -> 'days') = 1, 'sign-up page shows their days');
+select pg_temp.ok((my_signup((select v from ids where k = 'su_adult')) -> 'days' -> 0 ->> 'checkin_code') = (select v from ids where k = 'code2'),
+  'check-in button appears while that day''s check-in is open');
+select pg_temp.fails($$select update_my_signup((select v from ids where k = 'su_adult'), '{}')$$, 'performers change sign-ups only through the server');
+select pg_temp.fails($$select count(*) from signup_tokens$$, 'performers cannot read sign-up links');
+select pg_temp.fails($$select start_child_signup((select v from ids where k = 'scode'), 'Kid', 'p@example.com')$$, 'under-13 sign-up only through the server');
+
+-- Checking in from the sign-up links the day.
+select pg_temp.ok((check_in((select v from ids where k = 'code2'), jsonb_build_object('signup_token', (select v from ids where k = 'su_adult'),
+  'name', 'Somebody Else', 'song', 'Maybe This Time', 'music_type', 'phone', 'email', 'casey@example.com')) ->> 'slot')::int > 0, 'signed-up performer checks in');
+select pg_temp.ok((my_signup((select v from ids where k = 'su_adult')) -> 'days' -> 0 ->> 'checked_in_slot') is not null, 'sign-up shows their number after checking in');
+reset role;
+select pg_temp.ok(exists (select 1 from auditioners where name = 'Casey Lane'), 'check-in uses the signed-up name');
+
+-- Under 13: parent finishes the sign-up, then can check the child in.
+set role service_role;
+insert into ids select 'su_child', start_child_signup((select v from ids where k = 'scode'), 'Milo', 'mom@example.com')::text;
+insert into ids select 'su_child_parent', v::jsonb ->> 'parent_token' from ids where k = 'su_child';
+reset role; set role anon;
+select pg_temp.fails($$select check_in((select v from ids where k = 'code2'), jsonb_build_object('signup_token', (select v from ids where k = 'su_child_parent'), 'song', 'Y', 'music_type', 'phone',
+  'guardian_name', 'Mom', 'guardian_email', 'mom@example.com'))$$, 'child cannot check in before the parent finishes signing up');
+reset role; set role service_role;
+select pg_temp.ok((update_my_signup((select v from ids where k = 'su_child_parent'), jsonb_build_object('guardian_name', 'Mom', 'guardian_email', 'mom@example.com',
+  'days', jsonb_build_array(jsonb_build_object('session_id', (select v from ids where k = 'sunday'))))) ->> 'first_confirm')::boolean, 'parent finishes the sign-up');
+select pg_temp.ok(jsonb_array_length(take_signup_reminders(current_date + 1)) = 1, 'reminder goes to the parent, not to someone already checked in');
+select pg_temp.ok(jsonb_array_length(take_signup_reminders(current_date + 1)) = 0, 'each reminder is sent once');
+reset role; set role anon;
+select pg_temp.ok((check_in((select v from ids where k = 'code2'), jsonb_build_object('signup_token', (select v from ids where k = 'su_child_parent'), 'song', 'Tomorrow', 'music_type', 'phone',
+  'guardian_name', 'Mom', 'guardian_email', 'mom@example.com')) ->> 'slot')::int > 0, 'parent checks the child in from the sign-up link');
+reset role;
+select pg_temp.ok((select parent_status = 'confirmed' and keep_until is not null from auditioners where name = 'Milo'), 'child check-in is confirmed with a keep date');
+
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.ok((select count(*) from signups) = 2, 'team sees sign-ups');
+select pg_temp.ok((select count(*) from signup_days) >= 2, 'team sees who is coming each day');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.ok((select count(*) from signups) = 0, 'other theatre sees no sign-ups');
+reset role; set role service_role;
+select pg_temp.ok((remove_my_signup((select v from ids where k = 'su_adult'))), 'performer can remove their sign-up');
+reset role; set role anon;
+select pg_temp.ok(my_signup((select v from ids where k = 'su_adult')) is null, 'removed sign-up link stops working');
+
 \echo 'all schema tests passed'

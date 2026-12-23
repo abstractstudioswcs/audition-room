@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AgeQuestion, CheckinFields } from "@/components/checkin-form";
 import { Qr } from "@/components/qr";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import type { AgeBand, CheckinInfo } from "@/lib/types";
+import type { AgeBand, CheckinInfo, MySignup } from "@/lib/types";
 
 type Load = { state: "loading" } | { state: "missing" } | { state: "error" } | { state: "ready"; info: CheckinInfo };
 
@@ -20,6 +20,24 @@ export function CheckIn() {
   const [done, setDone] = useState<Done | null>(null);
   const [band, setBand] = useState<AgeBand | null>(null);
   const [formKey, setFormKey] = useState(0);
+  // Arriving from a sign-up link: details are filled in from the sign-up.
+  const signupToken = useSearchParams().get("signup") ?? "";
+  const [signup, setSignup] = useState<MySignup | null>(null);
+
+  useEffect(() => {
+    if (!signupToken) return;
+    let alive = true;
+    Promise.resolve()
+      .then(() => supabaseBrowser().rpc("my_signup", { token: signupToken }))
+      .then(({ data }) => {
+        const me = data as MySignup | null;
+        if (alive && me?.can_edit && me.entry && me.parent_status !== "waiting") setSignup(me);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [signupToken]);
 
   useEffect(() => {
     let alive = true;
@@ -47,6 +65,7 @@ export function CheckIn() {
   function nextPerson() {
     setDone(null);
     setBand(null);
+    setSignup(null);
     setFormKey((k) => k + 1);
     window.scrollTo(0, 0);
   }
@@ -86,9 +105,32 @@ export function CheckIn() {
             <section className="panel" key={formKey}>
               <h1 style={{ fontSize: 28 }}>Check in for your audition</h1>
               <p className="lede">Tell the pianist what you’re singing and where your cut starts, so your music is ready when you walk in.</p>
-              <AgeQuestion value={band} onChange={setBand} />
-              {band === "child" && <ChildStart code={code} onDone={finish} />}
-              {(band === "teen" || band === "adult") && (
+              {signup?.entry ? (
+                <CheckinFields
+                  mode={signup.age_band === "child" ? "parent" : "new"}
+                  band={signup.age_band}
+                  info={load.info}
+                  initial={{ ...signup.entry, note: "" }}
+                  lockedName={signup.name}
+                  auth={{ code }}
+                  submitLabel={signup.age_band === "child" ? `Check ${signup.name} in` : "Check in"}
+                  save={async (entry) => {
+                    const { data, error } = await supabaseBrowser().rpc("check_in", { code, entry: { ...entry, signup_token: signupToken } });
+                    if (error) {
+                      const already = error.message.match(/Already checked in as number (\d+)/);
+                      if (already) throw new Error(`Already checked in as number ${already[1]}.`);
+                      if (/closed|Check the|parent or guardian|Add a/.test(error.message)) throw new Error(`${error.message}.`);
+                      throw new Error("Check-in didn’t save. Try again.");
+                    }
+                    const r = data as { slot: number; token: string };
+                    finish({ kind: "performer", name: signup.name, slot: r.slot, token: r.token, emailed: false });
+                  }}
+                />
+              ) : (
+                <AgeQuestion value={band} onChange={setBand} />
+              )}
+              {!signup && band === "child" && <ChildStart code={code} onDone={finish} />}
+              {!signup && (band === "teen" || band === "adult") && (
                 <CheckinFields
                   mode="new"
                   band={band}

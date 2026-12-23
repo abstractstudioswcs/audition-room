@@ -162,7 +162,7 @@ export function Answers({ a, d }: { a: Auditioner; d: ProductionData }) {
 }
 
 /** Email, phone and parent details, with what the performer agreed to. */
-export function ContactInfo({ a }: { a: Auditioner }) {
+export function ContactInfo({ a }: { a: Pick<Auditioner, "age_band" | "email" | "phone" | "guardian_name" | "guardian_email" | "guardian_phone" | "consent_contact" | "consent_keep"> }) {
   const own = [a.email, a.phone].filter(Boolean);
   const guardian = [a.guardian_email, a.guardian_phone].filter(Boolean);
   return (
